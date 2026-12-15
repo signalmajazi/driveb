@@ -1,0 +1,262 @@
+package ir.ftpmanager.app.data.remote
+
+import ir.ftpmanager.app.model.ProtocolType
+import ir.ftpmanager.app.model.RemoteFile
+import ir.ftpmanager.app.model.ServerConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.apache.commons.net.ftp.FTP
+import org.apache.commons.net.ftp.FTPClient
+import org.apache.commons.net.ftp.FTPFile
+import org.apache.commons.net.ftp.FTPFileFilter
+import org.apache.commons.net.ftp.FTPReply
+import org.apache.commons.net.ftp.FTPSClient
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+
+class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
+
+    private val mutex = Mutex()
+    private var client: FTPClient? = null
+
+    private fun isTls(): Boolean = config.protocol == ProtocolType.FTPS
+
+    override fun isConnected(): Boolean = client?.isConnected == true
+
+    private suspend fun <T> locked(block: () -> T): T = withContext(Dispatchers.IO) {
+        mutex.withLock { block() }
+    }
+
+    private fun requireClient(): FTPClient =
+        client?.takeIf { it.isConnected } ?: throw IllegalStateException("اتصال به سرور برقرار نیست")
+
+    override suspend fun connect() = locked {
+        disconnectInternal()
+        val ftp: FTPClient = if (isTls()) {
+            FTPSClient("TLS", config.implicitTls)
+        } else {
+            FTPClient()
+        }
+        ftp.connectTimeout = 15000
+        ftp.defaultTimeout = 15000
+        ftp.controlEncoding = "UTF-8"
+        ftp.connect(config.host, config.port)
+        if (!FTPReply.isPositiveCompletion(ftp.replyCode)) {
+            val code = ftp.replyCode
+            runCatching { ftp.disconnect() }
+            throw IllegalStateException("سرور اتصال را رد کرد (کد $code)")
+        }
+        val loggedIn = ftp.login(config.username, config.password)
+        if (!loggedIn) {
+            val code = ftp.replyCode
+            runCatching { ftp.logout(); ftp.disconnect() }
+            throw IllegalStateException("نام کاربری یا رمز عبور اشتباه است (کد $code)")
+        }
+        if (isTls()) {
+            val ftps = ftp as FTPSClient
+            runCatching { ftps.execPBSZ(0L) }
+            runCatching { ftps.execPROT("P") }
+            // Do not fail hard if server does not support PBSZ/PROT in implicit mode.
+        }
+        ftp.setFileType(FTP.BINARY_FILE_TYPE)
+        ftp.setDataTimeout(30000)
+        if (config.passive) ftp.enterLocalPassiveMode() else ftp.enterLocalActiveMode()
+        val startPath = config.initialPath.ifBlank { "/" }
+        runCatching { ftp.changeWorkingDirectory(startPath) }
+        client = ftp
+    }
+
+    private fun disconnectInternal() {
+        val ftp = client
+        client = null
+        if (ftp != null) {
+            runCatching { if (ftp.isConnected) { ftp.logout() } }
+            runCatching { if (ftp.isConnected) ftp.disconnect() }
+        }
+    }
+
+    override suspend fun disconnect() = locked { disconnectInternal() }
+
+    override suspend fun list(path: String): List<RemoteFile> = locked {
+        val ftp = requireClient()
+        val filter = FTPFileFilter { f -> f.name != "." && f.name != ".." }
+        val entries: Array<FTPFile>? = ftp.listFiles(path.ifBlank { "/" }, filter)
+        if (entries == null) {
+            if (!FTPReply.isPositiveCompletion(ftp.replyCode)) {
+                throw IllegalStateException("خواندن پوشه ناموفق بود (کد ${ftp.replyCode})")
+            }
+            return@locked emptyList()
+        }
+        entries
+            .filter { it.name != "." && it.name != ".." }
+            .map { f ->
+                RemoteFile(
+                    name = f.name,
+                    path = RemotePaths.join(path, f.name),
+                    isDirectory = f.isDirectory,
+                    size = if (f.isDirectory) 0L else f.size,
+                    modifiedAt = f.timestamp?.timeInMillis ?: 0L,
+                    permissions = f.rawListing?.take(10)?.takeIf { it.length == 10 },
+                    isSymlink = f.isSymbolicLink
+                )
+            }
+    }
+
+    override suspend fun exists(path: String): Boolean = locked {
+        val ftp = requireClient()
+        val parent = RemotePaths.parent(path)
+        val name = RemotePaths.name(path)
+        runCatching {
+            ftp.listFiles(parent.ifBlank { "/" }, FTPFileFilter { it.name == name })?.isNotEmpty() == true
+        }.getOrDefault(false)
+    }
+
+    override suspend fun mkdir(path: String) = locked {
+        val ftp = requireClient()
+        if (!ftp.makeDirectory(path)) {
+            throw IllegalStateException("ساخت پوشه ناموفق بود (کد ${ftp.replyCode})")
+        }
+    }
+
+    override suspend fun delete(path: String) = locked {
+        val ftp = requireClient()
+        deleteRecursiveInternal(ftp, path)
+    }
+
+    private fun deleteRecursiveInternal(ftp: FTPClient, path: String) {
+        val children = ftp.listFiles(path, FTPFileFilter { it.name != "." && it.name != ".." })
+        if (children != null && children.isNotEmpty()) {
+            for (child in children) {
+                val childPath = RemotePaths.join(path, child.name)
+                if (child.isDirectory && !child.isSymbolicLink) {
+                    deleteRecursiveInternal(ftp, childPath)
+                } else {
+                    ftp.deleteFile(childPath)
+                }
+            }
+            if (!ftp.removeDirectory(path)) {
+                throw IllegalStateException("حذف پوشه ناموفق بود: ${RemotePaths.name(path)}")
+            }
+        } else {
+            if (!ftp.deleteFile(path)) {
+                if (!ftp.removeDirectory(path)) {
+                    throw IllegalStateException("حذف فایل ناموفق بود: ${RemotePaths.name(path)}")
+                }
+            }
+        }
+    }
+
+    override suspend fun rename(oldPath: String, newPath: String) = locked {
+        val ftp = requireClient()
+        if (!ftp.rename(oldPath, newPath)) {
+            throw IllegalStateException("تغییر نام ناموفق بود (کد ${ftp.replyCode})")
+        }
+    }
+
+    override suspend fun chmod(path: String, mode: String) = locked {
+        val ftp = requireClient()
+        val reply = ftp.sendCommand("SITE CHMOD", "$mode $path")
+        if (!FTPReply.isPositiveCompletion(reply)) {
+            throw IllegalStateException("تغییر دسترسی‌ها پشتیبانی نمی‌شود (کد $reply)")
+        }
+    }
+
+    override suspend fun download(
+        path: String,
+        out: OutputStream,
+        onProgress: (Long) -> Unit
+    ): Long = locked {
+        val ftp = requireClient()
+        val input = ftp.retrieveFileStream(path)
+            ?: throw IllegalStateException("دانلود ناموفق بود (کد ${ftp.replyCode})")
+        val total = input.use { copyWithProgress(it, out, onProgress) }
+        runCatching { ftp.completePendingCommand() }
+        total
+    }
+
+    override suspend fun upload(
+        path: String,
+        input: InputStream,
+        size: Long,
+        onProgress: (Long) -> Unit
+    ) = locked {
+        val ftp = requireClient()
+        ensureParentDirs(ftp, RemotePaths.parent(path))
+        val output = ftp.storeFileStream(path)
+            ?: throw IllegalStateException("آپلود ناموفق بود (کد ${ftp.replyCode})")
+        output.use { copyWithProgress(input, it, onProgress) }
+        val done = runCatching { ftp.completePendingCommand() }.getOrDefault(false)
+        if (!done) {
+            throw IllegalStateException("آپلود کامل نشد (کد ${ftp.replyCode})")
+        }
+    }
+
+    private fun ensureParentDirs(ftp: FTPClient, dir: String) {
+        if (dir.isBlank() || dir == "/") return
+        val parts = dir.trim('/').split('/')
+        var current = ""
+        for (part in parts) {
+            current = "$current/$part"
+            runCatching {
+                val exists = ftp.listFiles(current, FTPFileFilter { it.name == part })?.isNotEmpty() == true
+                if (!exists) ftp.makeDirectory(current)
+            }
+        }
+    }
+
+    override suspend fun currentDir(): String = locked {
+        val ftp = requireClient()
+        runCatching { ftp.printWorkingDirectory() }.getOrNull()?.takeIf { it.isNotBlank() } ?: "/"
+    }
+
+    override suspend fun readText(path: String, maxBytes: Int): String = locked {
+        val ftp = requireClient()
+        val input = ftp.retrieveFileStream(path)
+            ?: throw IllegalStateException("خواندن فایل ناموفق بود (کد ${ftp.replyCode})")
+        val buffer = ByteArrayOutputStream()
+        input.use { stream ->
+            val chunk = ByteArray(16 * 1024)
+            var total = 0
+            while (total < maxBytes) {
+                val read = stream.read(chunk)
+                if (read < 0) break
+                val allowed = minOf(read, maxBytes - total)
+                buffer.write(chunk, 0, allowed)
+                total += allowed
+            }
+        }
+        runCatching { ftp.completePendingCommand() }
+        String(buffer.toByteArray(), Charsets.UTF_8)
+    }
+
+    override suspend fun writeText(path: String, text: String) = locked {
+        val ftp = requireClient()
+        ensureParentDirs(ftp, RemotePaths.parent(path))
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val output = ftp.storeFileStream(path)
+            ?: throw IllegalStateException("ذخیره فایل ناموفق بود (کد ${ftp.replyCode})")
+        output.use { it.write(bytes) }
+        val done = runCatching { ftp.completePendingCommand() }.getOrDefault(false)
+        if (!done) throw IllegalStateException("ذخیره فایل کامل نشد")
+    }
+
+    companion object {
+        fun copyWithProgress(input: InputStream, output: OutputStream, onProgress: (Long) -> Unit): Long {
+            val buffer = ByteArray(64 * 1024)
+            var total = 0L
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                output.write(buffer, 0, read)
+                total += read
+                onProgress(total)
+            }
+            output.flush()
+            return total
+        }
+    }
+}
