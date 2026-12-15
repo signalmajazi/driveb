@@ -19,6 +19,7 @@ object ConnectionManager {
         when (config.protocol) {
             ProtocolType.FTP, ProtocolType.FTPS -> FtpRemoteClient(config)
             ProtocolType.SFTP -> SftpRemoteClient(config, keyDir)
+            ProtocolType.WEBDAV -> WebDavRemoteClient(config)
         }
 
     suspend fun getClient(config: ServerConfig): RemoteClient {

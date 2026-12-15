@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Lock
@@ -80,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
@@ -107,7 +110,8 @@ private enum class BrowserDialog { NEW_FOLDER, NEW_FILE, RENAME, CHMOD, DELETE }
 @Composable
 fun BrowserScreen(
     serverId: Long,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val viewModel: BrowserViewModel = viewModel(key = "browser_$serverId")
@@ -151,7 +155,7 @@ fun BrowserScreen(
     val canGoUp = if (isRemote) state.remotePath.trimEnd('/').isNotEmpty() && state.remotePath != "/"
     else state.localPath != state.localRoot && state.localPath.length > state.localRoot.length
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -383,8 +387,10 @@ fun BrowserScreen(
                         }
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceAround
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         if (isRemote) {
                             ActionButton(Icons.Rounded.Download, "دانلود") { viewModel.downloadSelected() }
@@ -392,6 +398,14 @@ fun BrowserScreen(
                         } else {
                             ActionButton(Icons.Rounded.Upload, "آپلود") { viewModel.uploadSelected() }
                             ActionButton(Icons.Rounded.SwapHoriz, "انتقال") { viewModel.moveLocalToRemote() }
+                            ActionButton(Icons.Rounded.Archive, "ZIP") { viewModel.zipSelectedLocal() }
+                            if (state.selected.size == 1 &&
+                                state.selected.first().lowercase().endsWith(".zip")
+                            ) {
+                                ActionButton(Icons.Rounded.FolderOpen, "استخراج") {
+                                    viewModel.extractSelectedLocal()
+                                }
+                            }
                         }
                         if (state.selected.size == 1) {
                             ActionButton(Icons.Rounded.Edit, "تغییر نام") { dialog = BrowserDialog.RENAME }
@@ -604,9 +618,75 @@ fun BrowserScreen(
                     }
                 },
                 confirmButton = {
+                    TextButton(onClick = { viewModel.startEditing(preview) }) { Text("ویرایش") }
+                },
+                dismissButton = {
                     TextButton(onClick = { viewModel.dismissPreview() }) { Text("بستن") }
                 }
             )
+            is PreviewData.Media -> MediaPlayerDialog(
+                preview = preview,
+                onDismiss = { viewModel.dismissPreview() }
+            )
+        }
+    }
+
+    // Full-screen text editor
+    val editor = state.editor
+    if (editor != null) {
+        Dialog(
+            onDismissRequest = { if (!editor.saving) viewModel.closeEditor() },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(0.dp),
+                color = MaterialTheme.colorScheme.background,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { if (!editor.saving) viewModel.closeEditor() }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "بستن ویرایشگر")
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = editor.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (editor.isRemote) "فایل روی سرور • ${editor.path}"
+                                else "فایل محلی • ${editor.path}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(
+                            onClick = { viewModel.saveEditor() },
+                            enabled = !editor.saving
+                        ) {
+                            Text(if (editor.saving) "در حال ذخیره..." else "ذخیره")
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    AppTextField(
+                        value = editor.content,
+                        onValueChange = { viewModel.updateEditorContent(it) },
+                        label = "محتوای فایل",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        singleLine = false
+                    )
+                }
+            }
         }
     }
 }

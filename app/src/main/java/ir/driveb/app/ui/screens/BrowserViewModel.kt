@@ -10,9 +10,12 @@ import ir.driveb.app.data.remote.RemotePaths
 import ir.driveb.app.model.LocalFileItem
 import ir.driveb.app.model.RemoteFile
 import ir.driveb.app.model.ServerConfig
+import ir.driveb.app.util.ArchiveManager
 import ir.driveb.app.util.LocalStorage
+import ir.driveb.app.util.isAudioFile
 import ir.driveb.app.util.isImageFile
 import ir.driveb.app.util.isTextFile
+import ir.driveb.app.util.isVideoFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,9 +28,23 @@ import java.io.File
 enum class BrowserPane { REMOTE, LOCAL }
 
 sealed interface PreviewData {
-    data class Text(val name: String, val content: String) : PreviewData
+    data class Text(
+        val name: String,
+        val content: String,
+        val path: String = "",
+        val isRemote: Boolean = false
+    ) : PreviewData
     data class Image(val name: String, val file: File, val isLocal: Boolean) : PreviewData
+    data class Media(val name: String, val file: File, val isVideo: Boolean) : PreviewData
 }
+
+data class EditorState(
+    val name: String,
+    val path: String,
+    val content: String,
+    val isRemote: Boolean,
+    val saving: Boolean = false
+)
 
 data class BrowserUiState(
     val server: ServerConfig? = null,
@@ -45,7 +62,8 @@ data class BrowserUiState(
     val showHidden: Boolean = false,
     val sortAscending: Boolean = true,
     val message: String? = null,
-    val preview: PreviewData? = null
+    val preview: PreviewData? = null,
+    val editor: EditorState? = null
 ) {
     val visibleRemoteFiles: List<RemoteFile>
         get() = remoteFiles.filter {
@@ -204,6 +222,120 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _state.update { it.copy(preview = null) }
     }
 
+    fun startEditing(preview: PreviewData.Text) {
+        _state.update {
+            it.copy(
+                preview = null,
+                editor = EditorState(
+                    name = preview.name,
+                    path = preview.path,
+                    content = preview.content,
+                    isRemote = preview.isRemote
+                )
+            )
+        }
+    }
+
+    fun updateEditorContent(value: String) {
+        _state.update { s ->
+            val editor = s.editor ?: return@update s
+            s.copy(editor = editor.copy(content = value))
+        }
+    }
+
+    fun closeEditor() {
+        _state.update { it.copy(editor = null) }
+    }
+
+    fun saveEditor() {
+        val editor = _state.value.editor ?: return
+        val server = _state.value.server ?: return
+        if (editor.saving) return
+        _state.update { s ->
+            val current = s.editor ?: return@update s
+            s.copy(editor = current.copy(saving = true))
+        }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (editor.isRemote) {
+                        ConnectionManager.getClient(server).writeText(editor.path, editor.content)
+                    } else {
+                        File(editor.path).writeText(editor.content)
+                    }
+                }
+                _state.update { it.copy(editor = null, message = "فایل ذخیره شد") }
+                if (editor.isRemote) loadRemoteInternal(showBusy = false) else loadLocalInternal()
+            } catch (e: Exception) {
+                _state.update { s ->
+                    val current = s.editor ?: return@update s
+                    s.copy(editor = current.copy(saving = false), message = e.message ?: "ذخیره فایل ناموفق بود")
+                }
+            }
+        }
+    }
+
+    fun zipSelectedLocal() {
+        val s = _state.value
+        if (s.pane != BrowserPane.LOCAL) return
+        val items = selectedLocal()
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            _state.update { it.copy(busyText = "در حال ساخت فایل ZIP...") }
+            try {
+                val first = File(items.first().path)
+                val targetDir = first.parentFile ?: File(s.localPath)
+                val outFile = LocalStorage.uniqueFile(targetDir, "archive.zip")
+                val count = withContext(Dispatchers.IO) {
+                    ArchiveManager.zip(items.map { File(it.path) }, outFile)
+                }
+                _state.update {
+                    it.copy(
+                        busyText = null,
+                        selected = emptySet(),
+                        message = "$count فایل در ${outFile.name} فشرده شد"
+                    )
+                }
+                loadLocalInternal()
+            } catch (e: Exception) {
+                _state.update { it.copy(busyText = null, message = e.message ?: "ساخت ZIP ناموفق بود") }
+            }
+        }
+    }
+
+    fun extractSelectedLocal() {
+        val s = _state.value
+        if (s.pane != BrowserPane.LOCAL) return
+        val path = s.selected.firstOrNull() ?: return
+        val item = s.localFiles.firstOrNull { it.path == path } ?: return
+        if (item.isDirectory || !item.name.lowercase().endsWith(".zip")) {
+            _state.update { it.copy(message = "فقط فایل‌های ZIP قابل استخراج هستند") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(busyText = "در حال استخراج ZIP...") }
+            try {
+                val source = File(item.path)
+                val baseName = item.name.substring(0, item.name.length - 4).ifBlank { "archive" }
+                val parent = source.parentFile ?: File(s.localPath)
+                val targetDir = LocalStorage.uniqueFile(parent, baseName)
+                val count = withContext(Dispatchers.IO) {
+                    ArchiveManager.extract(source, targetDir)
+                }
+                _state.update {
+                    it.copy(
+                        busyText = null,
+                        selected = emptySet(),
+                        message = "$count فایل استخراج شد"
+                    )
+                }
+                loadLocalInternal()
+            } catch (e: Exception) {
+                _state.update { it.copy(busyText = null, message = e.message ?: "استخراج ZIP ناموفق بود") }
+            }
+        }
+    }
+
     fun openRemoteDir(dir: RemoteFile) {
         if (!dir.isDirectory) return
         _state.update { it.copy(remotePath = dir.path, search = "", selected = emptySet()) }
@@ -290,7 +422,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                             out.outputStream().use { stream -> client.download(file.path, stream) {} }
                             PreviewData.Image(file.name, out, false)
                         }
-                        isTextFile(file.name) -> PreviewData.Text(file.name, client.readText(file.path))
+                        isVideoFile(file.name) || isAudioFile(file.name) -> {
+                            val dir = File(app.cacheDir, "preview").apply { mkdirs() }
+                            val out = LocalStorage.uniqueFile(dir, file.name)
+                            out.outputStream().use { stream -> client.download(file.path, stream) {} }
+                            PreviewData.Media(file.name, out, isVideoFile(file.name))
+                        }
+                        isTextFile(file.name) -> PreviewData.Text(
+                            name = file.name,
+                            content = client.readText(file.path),
+                            path = file.path,
+                            isRemote = true
+                        )
                         else -> null
                     }
                 }
@@ -309,11 +452,23 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val f = File(file.path)
         when {
             isImageFile(file.name) -> _state.update { it.copy(preview = PreviewData.Image(file.name, f, true)) }
+            isVideoFile(file.name) || isAudioFile(file.name) -> _state.update {
+                it.copy(preview = PreviewData.Media(file.name, f, isVideoFile(file.name)))
+            }
             isTextFile(file.name) -> viewModelScope.launch {
                 val content = withContext(Dispatchers.IO) {
                     runCatching { f.readText().take(200_000) }.getOrDefault("")
                 }
-                _state.update { it.copy(preview = PreviewData.Text(file.name, content)) }
+                _state.update {
+                    it.copy(
+                        preview = PreviewData.Text(
+                            name = file.name,
+                            content = content,
+                            path = file.path,
+                            isRemote = false
+                        )
+                    )
+                }
             }
             else -> _state.update { it.copy(message = "پیش‌نمایش این نوع فایل پشتیبانی نمی‌شود") }
         }

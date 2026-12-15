@@ -1,5 +1,6 @@
 package ir.driveb.app.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,7 +111,7 @@ fun ServerEditScreen(
     ) {
         ScreenHeader(
             title = if (serverId == null || serverId == 0L) "افزودن سرور" else "ویرایش سرور",
-            subtitle = "اطلاعات اتصال FTP / FTPS / SFTP",
+            subtitle = "اطلاعات اتصال FTP / FTPS / SFTP / WebDAV",
             onBack = onDone
         )
         Spacer(Modifier.height(8.dp))
@@ -149,7 +150,10 @@ fun ServerEditScreen(
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    ) {
                         ProtocolType.values().forEach { item ->
                             FilterChip(
                                 selected = current.protocol == item,
@@ -241,7 +245,26 @@ fun ServerEditScreen(
                             onCheckedChange = { value -> update { it.copy(implicitTls = value) } }
                         )
                     }
-                    if (current.protocol != ProtocolType.SFTP) {
+                    if (current.protocol == ProtocolType.WEBDAV) {
+                        SwitchRow(
+                            title = "اتصال امن HTTPS",
+                            subtitle = "WebDAV روی SSL/TLS (معمولاً پورت 443)",
+                            checked = current.implicitTls,
+                            onCheckedChange = { value ->
+                                update {
+                                    it.copy(
+                                        implicitTls = value,
+                                        port = if (it.port == 80 || it.port == 443) {
+                                            if (value) 443 else 80
+                                        } else {
+                                            it.port
+                                        }
+                                    )
+                                }
+                            }
+                        )
+                    }
+                    if (current.protocol == ProtocolType.FTP || current.protocol == ProtocolType.FTPS) {
                         SwitchRow(
                             title = "حالت Passive",
                             subtitle = "توصیه‌شده برای اکثر سرورها و شبکه‌ها",

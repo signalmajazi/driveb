@@ -178,6 +178,32 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
         total
     }
 
+    override suspend fun downloadResume(
+        path: String,
+        out: OutputStream,
+        offset: Long,
+        onProgress: (Long) -> Unit
+    ): Long = locked {
+        val ftp = requireClient()
+        val resumed = offset > 0L
+        if (resumed) ftp.setRestartOffset(offset)
+        val input = try {
+            ftp.retrieveFileStream(path)
+        } catch (e: Exception) {
+            ftp.setRestartOffset(0L)
+            throw if (resumed) ResumeNotSupportedException() else e
+        }
+        if (input == null) {
+            ftp.setRestartOffset(0L)
+            if (resumed) throw ResumeNotSupportedException()
+            throw IllegalStateException("دانلود ناموفق بود (کد ${ftp.replyCode})")
+        }
+        val total = input.use { copyWithProgress(it, out, onProgress) }
+        runCatching { ftp.completePendingCommand() }
+        ftp.setRestartOffset(0L)
+        total
+    }
+
     override suspend fun upload(
         path: String,
         input: InputStream,

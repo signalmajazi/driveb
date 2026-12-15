@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
@@ -293,7 +295,10 @@ private fun QuickConnectCard(
             )
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState())
+        ) {
             ProtocolType.values().forEach { item ->
                 FilterChip(
                     selected = protocol == item,
@@ -398,6 +403,7 @@ private fun ServerCard(
         ProtocolType.FTP -> Color(0xFF2563EB)
         ProtocolType.FTPS -> Color(0xFF7C3AED)
         ProtocolType.SFTP -> Color(0xFF0E9F6E)
+        ProtocolType.WEBDAV -> Color(0xFF0891B2)
     }
 
     SectionCard {

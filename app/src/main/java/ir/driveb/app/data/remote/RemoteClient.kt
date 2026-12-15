@@ -37,6 +37,8 @@ object RemotePaths {
     }
 }
 
+class ResumeNotSupportedException : Exception("ادامه دانلود پشتیبانی نمی‌شود")
+
 interface RemoteClient {
     fun isConnected(): Boolean
     suspend fun connect()
@@ -48,6 +50,17 @@ interface RemoteClient {
     suspend fun rename(oldPath: String, newPath: String)
     suspend fun chmod(path: String, mode: String)
     suspend fun download(path: String, out: OutputStream, onProgress: (Long) -> Unit): Long
+    /**
+     * Continues a previous download from [offset]. [onProgress] reports bytes
+     * received in this call (not including [offset]). Throws
+     * [ResumeNotSupportedException] when the server cannot continue.
+     */
+    suspend fun downloadResume(
+        path: String,
+        out: OutputStream,
+        offset: Long,
+        onProgress: (Long) -> Unit
+    ): Long = throw ResumeNotSupportedException()
     suspend fun upload(path: String, input: InputStream, size: Long, onProgress: (Long) -> Unit)
     suspend fun currentDir(): String
     suspend fun readText(path: String, maxBytes: Int = 512 * 1024): String

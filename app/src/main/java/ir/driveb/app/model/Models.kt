@@ -5,7 +5,8 @@ import kotlinx.serialization.Serializable
 enum class ProtocolType(val label: String, val defaultPort: Int) {
     FTP("FTP", 21),
     FTPS("FTPS", 21),
-    SFTP("SFTP", 22)
+    SFTP("SFTP", 22),
+    WEBDAV("WebDAV", 80)
 }
 
 @Serializable

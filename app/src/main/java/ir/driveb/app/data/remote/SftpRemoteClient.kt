@@ -184,6 +184,17 @@ class SftpRemoteClient(
         input.use { FtpRemoteClient.copyWithProgress(it, out, onProgress) }
     }
 
+    override suspend fun downloadResume(
+        path: String,
+        out: OutputStream,
+        offset: Long,
+        onProgress: (Long) -> Unit
+    ): Long = locked {
+        val ch = requireChannel()
+        val input = ch.get(path, null, offset)
+        input.use { FtpRemoteClient.copyWithProgress(it, out, onProgress) }
+    }
+
     override suspend fun upload(
         path: String,
         input: InputStream,

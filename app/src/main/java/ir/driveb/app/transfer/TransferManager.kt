@@ -121,8 +121,35 @@ class TransferManager(
                             val target = File(snapshot.localPath)
                             target.parentFile?.mkdirs()
                             val part = File(target.absolutePath + ".part")
-                            val total = FileOutputStream(part).use { out ->
-                                client.download(snapshot.remotePath, out, progress)
+                            val existing = if (part.exists()) part.length() else 0L
+                            var total = 0L
+                            var resumed = false
+                            if (existing > 0L) {
+                                // Resume a previous interrupted download from the .part file.
+                                try {
+                                    FileOutputStream(part, true).use { out ->
+                                        val received = client.downloadResume(
+                                            snapshot.remotePath,
+                                            out,
+                                            existing
+                                        ) { delta ->
+                                            progress(existing + delta)
+                                        }
+                                        total = existing + received
+                                        resumed = true
+                                    }
+                                    updateTask(id) { it.copy(totalBytes = total) }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    resumed = false
+                                    runCatching { part.delete() }
+                                }
+                            }
+                            if (!resumed) {
+                                total = FileOutputStream(part).use { out ->
+                                    client.download(snapshot.remotePath, out, progress)
+                                }
                             }
                             if (target.exists()) target.delete()
                             if (!part.renameTo(target)) {

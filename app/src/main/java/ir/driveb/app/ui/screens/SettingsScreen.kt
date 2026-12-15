@@ -79,6 +79,7 @@ fun SettingsScreen() {
     }
 
     var pinDialog by remember { mutableStateOf(false) }
+    var showVault by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val json = remember { Json { ignoreUnknownKeys = true; encodeDefaults = true } }
 
@@ -120,6 +121,11 @@ fun SettingsScreen() {
                 message = if (imported != null) "$imported سرور بازیابی شد" else "خواندن فایل پشتیبان ناموفق بود"
             }
         }
+    }
+
+    if (showVault) {
+        VaultScreen(onBack = { showVault = false })
+        return
     }
 
     val downloadDir = remember { LocalStorage.downloadDir(context) }
@@ -278,6 +284,23 @@ fun SettingsScreen() {
         }
 
         SectionCard {
+            SectionTitle("گاوصندوق امن")
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "فایل‌های مهم را با رمزنگاری AES-256-GCM و کلید داخل دستگاه در گاوصندوق نگه دارید.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            SoftButton(
+                text = "باز کردن گاوصندوق",
+                onClick = { showVault = true },
+                icon = Icons.Rounded.Lock,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        SectionCard {
             SectionTitle("حافظه و درباره")
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -305,7 +328,7 @@ fun SettingsScreen() {
                     modifier = Modifier.padding(end = 6.dp)
                 )
                 Text(
-                    "DriveB — مدیریت سرورهای FTP، FTPS و SFTP با مرورگر دوطرفه، انتقال‌های پس‌زمینه و قفل امن.",
+                    "DriveB — مدیریت سرورهای FTP، FTPS، SFTP و WebDAV با مرورگر دوطرفه، انتقال‌های پس‌زمینه و قفل امن.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

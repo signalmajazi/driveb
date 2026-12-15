@@ -9,19 +9,29 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -37,9 +47,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
@@ -163,6 +175,27 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var editServerId by rememberSaveable { mutableStateOf(0L) }
 
+    // Multiple open servers kept as tabs (ids stored as a comma-separated list).
+    var openTabsCsv by rememberSaveable { mutableStateOf("") }
+    val openTabs = remember(openTabsCsv) {
+        openTabsCsv.split(',')
+            .mapNotNull { it.trim().toLongOrNull() }
+            .filter { it > 0L }
+            .distinct()
+    }
+    var tabNames by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    LaunchedEffect(openTabsCsv) {
+        val map = HashMap<Long, String>()
+        for (serverTabId in openTabs) {
+            val server = app.serverRepository.get(serverTabId)
+            if (server != null) map[serverTabId] = server.name.ifBlank { server.host }
+        }
+        tabNames = map
+    }
+    fun saveTabs(list: List<Long>) {
+        openTabsCsv = list.distinct().joinToString(",")
+    }
+
     val transfers by app.transferManager.tasks.collectAsStateWithLifecycle(initialValue = emptyList())
     val activeTransfers = transfers.count {
         it.status == TransferStatus.RUNNING || it.status == TransferStatus.QUEUED
@@ -172,7 +205,12 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
 
     when {
         browserServerId > 0L -> {
-            BackHandler { browserServerId = -1L }
+            val activeId = browserServerId
+            BackHandler {
+                val remaining = openTabs.filter { it != activeId }
+                saveTabs(remaining)
+                browserServerId = remaining.lastOrNull() ?: -1L
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -180,10 +218,56 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
-                BrowserScreen(
-                    serverId = browserServerId,
-                    onBack = { browserServerId = -1L }
-                )
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (openTabs.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            openTabs.forEach { serverTabId ->
+                                FilterChip(
+                                    selected = serverTabId == activeId,
+                                    onClick = { browserServerId = serverTabId },
+                                    label = {
+                                        Text(
+                                            text = tabNames[serverTabId] ?: "سرور",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = "بستن تب",
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clickable {
+                                                    val remaining = openTabs.filter { it != serverTabId }
+                                                    saveTabs(remaining)
+                                                    if (activeId == serverTabId) {
+                                                        browserServerId = remaining.lastOrNull() ?: -1L
+                                                    }
+                                                }
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    BrowserScreen(
+                        serverId = activeId,
+                        onBack = {
+                            val remaining = openTabs.filter { it != activeId }
+                            saveTabs(remaining)
+                            browserServerId = remaining.lastOrNull() ?: -1L
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
         editing -> {
@@ -253,7 +337,10 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
                                 editServerId = id
                                 editing = true
                             },
-                            onOpenServer = { id -> browserServerId = id }
+                            onOpenServer = { id ->
+                                if (id !in openTabs) saveTabs(openTabs + id)
+                                browserServerId = id
+                            }
                         )
                         AppTab.TRANSFERS -> TransfersScreen(transferManager = app.transferManager)
                         AppTab.SETTINGS -> SettingsScreen()

@@ -182,6 +182,7 @@ fun ProtocolBadge(protocol: ProtocolType, modifier: Modifier = Modifier) {
         ProtocolType.FTP -> Color(0xFF2563EB)
         ProtocolType.FTPS -> Color(0xFF7C3AED)
         ProtocolType.SFTP -> Color(0xFF0E9F6E)
+        ProtocolType.WEBDAV -> Color(0xFF0891B2)
     }
     Surface(
         modifier = modifier,
