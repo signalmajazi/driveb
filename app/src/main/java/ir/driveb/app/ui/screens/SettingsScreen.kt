@@ -3,6 +3,7 @@ package ir.driveb.app.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -256,6 +257,34 @@ fun SettingsScreen() {
                 checked = settings.showHidden,
                 onCheckedChange = { enabled -> update { it.copy(showHidden = enabled) } }
             )
+        }
+
+        SectionCard {
+            SectionTitle("سرعت انتقال")
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "محدود کردن سرعت آپلود و دانلود برای جلوگیری از مصرف زیاد اینترنت",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    0 to "بدون محدودیت",
+                    1024 to "۱ مگابایت بر ثانیه",
+                    2048 to "۲ مگابایت بر ثانیه",
+                    5120 to "۵ مگابایت بر ثانیه"
+                ).forEach { (kbps, label) ->
+                    FilterChip(
+                        selected = settings.speedLimitKbps == kbps,
+                        onClick = { update { it.copy(speedLimitKbps = kbps) } },
+                        label = { Text(label) }
+                    )
+                }
+            }
         }
 
         SectionCard {

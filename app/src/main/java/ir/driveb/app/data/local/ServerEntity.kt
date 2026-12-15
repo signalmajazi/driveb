@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import android.content.Context
 import kotlinx.coroutines.flow.Flow
 
@@ -29,7 +31,8 @@ data class ServerEntity(
     val implicitTls: Boolean,
     val favorite: Boolean,
     val groupName: String,
-    val lastConnectedAt: Long
+    val lastConnectedAt: Long,
+    val publicBaseUrl: String = ""
 )
 
 @Dao
@@ -56,7 +59,7 @@ interface ServerDao {
     suspend fun touch(id: Long, time: Long)
 }
 
-@Database(entities = [ServerEntity::class], version = 1, exportSchema = false)
+@Database(entities = [ServerEntity::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun serverDao(): ServerDao
 
@@ -64,13 +67,20 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var instance: AppDatabase? = null
 
+        /** Keeps existing servers and passwords when updating from an older version. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE servers ADD COLUMN publicBaseUrl TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "driveb.db"
-                ).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
             }
     }
 }

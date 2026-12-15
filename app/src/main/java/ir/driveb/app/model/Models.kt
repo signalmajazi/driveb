@@ -25,7 +25,9 @@ data class ServerConfig(
     val implicitTls: Boolean = false,
     val favorite: Boolean = false,
     val groupName: String = "",
-    val lastConnectedAt: Long = 0L
+    val lastConnectedAt: Long = 0L,
+    /** Base URL used to build public download links, e.g. https://example.com or https://example.com/files */
+    val publicBaseUrl: String = ""
 )
 
 @Serializable

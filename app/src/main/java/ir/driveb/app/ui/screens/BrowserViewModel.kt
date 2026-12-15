@@ -1,6 +1,9 @@
 package ir.driveb.app.ui.screens
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.driveb.app.App
@@ -11,11 +14,15 @@ import ir.driveb.app.model.LocalFileItem
 import ir.driveb.app.model.RemoteFile
 import ir.driveb.app.model.ServerConfig
 import ir.driveb.app.util.ArchiveManager
+import ir.driveb.app.util.Format
+import ir.driveb.app.util.HashUtil
 import ir.driveb.app.util.LocalStorage
+import ir.driveb.app.util.PublicLinks
 import ir.driveb.app.util.isAudioFile
 import ir.driveb.app.util.isImageFile
 import ir.driveb.app.util.isTextFile
 import ir.driveb.app.util.isVideoFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,8 +31,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.OutputStream
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 
 enum class BrowserPane { REMOTE, LOCAL }
+
+enum class SortField(val label: String) {
+    NAME("نام"),
+    SIZE("حجم"),
+    DATE("تاریخ")
+}
 
 sealed interface PreviewData {
     data class Text(
@@ -46,6 +62,22 @@ data class EditorState(
     val saving: Boolean = false
 )
 
+data class LinkInfo(val name: String, val urls: List<String>)
+
+data class FileProperties(
+    val name: String,
+    val path: String,
+    val isRemote: Boolean,
+    val isDirectory: Boolean,
+    val size: Long,
+    val modifiedAt: Long,
+    val permissions: String? = null,
+    val publicUrl: String? = null,
+    val totalSize: Long? = null,
+    val hash: String? = null,
+    val hashing: Boolean = false
+)
+
 data class BrowserUiState(
     val server: ServerConfig? = null,
     val pane: BrowserPane = BrowserPane.REMOTE,
@@ -61,9 +93,16 @@ data class BrowserUiState(
     val search: String = "",
     val showHidden: Boolean = false,
     val sortAscending: Boolean = true,
+    val sortBy: SortField = SortField.NAME,
+    val showGrid: Boolean = false,
     val message: String? = null,
     val preview: PreviewData? = null,
-    val editor: EditorState? = null
+    val editor: EditorState? = null,
+    val linkInfo: LinkInfo? = null,
+    val properties: FileProperties? = null,
+    val bookmarks: List<String> = emptyList(),
+    val searchResults: List<RemoteFile>? = null,
+    val searching: Boolean = false
 ) {
     val visibleRemoteFiles: List<RemoteFile>
         get() = remoteFiles.filter {
@@ -91,6 +130,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private var serverId: Long = 0L
     private var initialized = false
 
+    /**
+     * In-memory directory cache. Navigating back to a folder shows the cached
+     * listing instantly while a fresh listing is fetched in the background.
+     */
+    private val remoteCache = HashMap<String, List<RemoteFile>>()
+
     fun init(id: Long) {
         if (initialized && serverId == id) return
         serverId = id
@@ -103,6 +148,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 _state.update { it.copy(error = "سرور پیدا نشد") }
                 return@launch
             }
+            val bookmarks = runCatching { settingsRepo.bookmarks()[id] ?: emptyList() }.getOrDefault(emptyList())
             _state.value = BrowserUiState(
                 server = server,
                 pane = BrowserPane.REMOTE,
@@ -110,24 +156,68 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 localPath = localDir.absolutePath,
                 localRoot = localDir.absolutePath,
                 showHidden = settings.showHidden,
-                sortAscending = settings.sortAscending
+                sortAscending = settings.sortAscending,
+                showGrid = settings.gridView,
+                bookmarks = bookmarks
             )
             loadLocalInternal()
             loadRemoteInternal(showBusy = true)
         }
     }
 
-    private fun sortRemote(list: List<RemoteFile>, asc: Boolean): List<RemoteFile> {
-        val nameCmp = if (asc) compareBy<RemoteFile> { it.name.lowercase() }
-        else compareByDescending { it.name.lowercase() }
-        return list.sortedWith(compareBy<RemoteFile> { if (it.isDirectory) 0 else 1 }.then(nameCmp))
+    // ---------- Sorting ----------
+
+    private fun remoteComparator(field: SortField, asc: Boolean): Comparator<RemoteFile> {
+        val primary = when (field) {
+            SortField.NAME -> compareBy<RemoteFile> { it.name.lowercase() }
+            SortField.SIZE -> compareBy<RemoteFile> { it.size }
+            SortField.DATE -> compareBy<RemoteFile> { it.modifiedAt }
+        }.let { if (asc) it else it.reversed() }
+        return compareBy<RemoteFile> { if (it.isDirectory) 0 else 1 }
+            .then(primary)
+            .thenBy { it.name.lowercase() }
     }
 
-    private fun sortLocal(list: List<LocalFileItem>, asc: Boolean): List<LocalFileItem> {
-        val nameCmp = if (asc) compareBy<LocalFileItem> { it.name.lowercase() }
-        else compareByDescending { it.name.lowercase() }
-        return list.sortedWith(compareBy<LocalFileItem> { if (it.isDirectory) 0 else 1 }.then(nameCmp))
+    private fun localComparator(field: SortField, asc: Boolean): Comparator<LocalFileItem> {
+        val primary = when (field) {
+            SortField.NAME -> compareBy<LocalFileItem> { it.name.lowercase() }
+            SortField.SIZE -> compareBy<LocalFileItem> { it.size }
+            SortField.DATE -> compareBy<LocalFileItem> { it.modifiedAt }
+        }.let { if (asc) it else it.reversed() }
+        return compareBy<LocalFileItem> { if (it.isDirectory) 0 else 1 }
+            .then(primary)
+            .thenBy { it.name.lowercase() }
     }
+
+    private fun sortRemote(list: List<RemoteFile>, field: SortField, asc: Boolean): List<RemoteFile> =
+        list.sortedWith(remoteComparator(field, asc))
+
+    private fun sortLocal(list: List<LocalFileItem>, field: SortField, asc: Boolean): List<LocalFileItem> =
+        list.sortedWith(localComparator(field, asc))
+
+    fun setSort(field: SortField) {
+        val s = _state.value
+        val asc = if (s.sortBy == field) !s.sortAscending else true
+        _state.update {
+            it.copy(
+                sortBy = field,
+                sortAscending = asc,
+                remoteFiles = sortRemote(it.remoteFiles, field, asc),
+                localFiles = sortLocal(it.localFiles, field, asc)
+            )
+        }
+        viewModelScope.launch {
+            settingsRepo.update { it.copy(sortAscending = asc) }
+        }
+    }
+
+    fun toggleGrid() {
+        val next = !_state.value.showGrid
+        _state.update { it.copy(showGrid = next) }
+        viewModelScope.launch { settingsRepo.update { it.copy(gridView = next) } }
+    }
+
+    // ---------- Loading ----------
 
     fun refresh() {
         if (_state.value.pane == BrowserPane.REMOTE) loadRemote() else loadLocal()
@@ -137,41 +227,75 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { loadRemoteInternal(showBusy = true) }
     }
 
+    private suspend fun fetchRemoteList(server: ServerConfig, path: String): Pair<String, List<RemoteFile>> {
+        return try {
+            listRemoteWithFallback(server, path)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: java.io.IOException) {
+            // Stale connection (timeout / reset): reconnect once and retry.
+            runCatching { ConnectionManager.disconnect(server.id) }
+            listRemoteWithFallback(server, path)
+        }
+    }
+
+    private suspend fun listRemoteWithFallback(
+        server: ServerConfig,
+        path: String
+    ): Pair<String, List<RemoteFile>> = withContext(Dispatchers.IO) {
+        val client = ConnectionManager.getClient(server)
+        try {
+            path to client.list(path)
+        } catch (first: Exception) {
+            if (first is CancellationException) throw first
+            val home = runCatching { client.currentDir() }.getOrDefault("/")
+            if (home != path && home.isNotBlank()) {
+                home to client.list(home)
+            } else {
+                throw first
+            }
+        }
+    }
+
     private suspend fun loadRemoteInternal(showBusy: Boolean) {
         val server = _state.value.server ?: return
-        if (showBusy) _state.update { it.copy(loading = true, error = null) }
-        try {
-            val files = withContext(Dispatchers.IO) {
-                val client = ConnectionManager.getClient(server)
-                val path = _state.value.remotePath.ifBlank { "/" }
-                try {
-                    client.list(path)
-                } catch (first: Exception) {
-                    val home = runCatching { client.currentDir() }.getOrDefault("/")
-                    if (home != path) {
-                        val fallback = client.list(home)
-                        _state.update { s -> s.copy(remotePath = home) }
-                        fallback
-                    } else {
-                        throw first
-                    }
-                }
+        val path = _state.value.remotePath.ifBlank { "/" }
+        val cached = remoteCache[path]
+        if (cached != null) {
+            // Show cached listing immediately, then refresh in the background.
+            _state.update { s ->
+                s.copy(
+                    loading = true,
+                    error = null,
+                    remoteFiles = sortRemote(cached, s.sortBy, s.sortAscending)
+                )
             }
-            val asc = _state.value.sortAscending
-            _state.update {
-                it.copy(
-                    remoteFiles = sortRemote(files, asc),
+        } else if (showBusy) {
+            _state.update { it.copy(loading = true, error = null) }
+        }
+        try {
+            val (actualPath, files) = fetchRemoteList(server, path)
+            remoteCache[actualPath] = files
+            _state.update { s ->
+                s.copy(
+                    remotePath = actualPath,
+                    remoteFiles = sortRemote(files, s.sortBy, s.sortAscending),
                     loading = false,
                     error = null,
                     selected = emptySet()
                 )
             }
             repo.touch(server.id)
+        } catch (e: CancellationException) {
+            _state.update { it.copy(loading = false) }
+            throw e
         } catch (e: Exception) {
+            val fallback = remoteCache[path]
             _state.update {
                 it.copy(
                     loading = false,
                     error = e.message ?: "خطا در دریافت لیست فایل‌ها",
+                    remoteFiles = fallback?.let { c -> sortRemote(c, it.sortBy, it.sortAscending) } ?: it.remoteFiles,
                     selected = emptySet()
                 )
             }
@@ -189,27 +313,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val items = LocalStorage.list(dir, s.showHidden)
         _state.update {
             it.copy(
-                localFiles = sortLocal(items, it.sortAscending),
+                localFiles = sortLocal(items, it.sortBy, it.sortAscending),
                 selected = emptySet()
             )
         }
     }
 
     fun setPane(pane: BrowserPane) {
-        _state.update { it.copy(pane = pane, selected = emptySet(), search = "") }
+        _state.update { it.copy(pane = pane, selected = emptySet(), search = "", searchResults = null) }
     }
 
     fun setSearch(value: String) {
-        _state.update { it.copy(search = value) }
-    }
-
-    fun toggleSort() {
-        val next = !_state.value.sortAscending
         _state.update {
             it.copy(
-                sortAscending = next,
-                remoteFiles = sortRemote(it.remoteFiles, next),
-                localFiles = sortLocal(it.localFiles, next)
+                search = value,
+                searchResults = if (value.isBlank()) null else it.searchResults
             )
         }
     }
@@ -221,6 +339,295 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun dismissPreview() {
         _state.update { it.copy(preview = null) }
     }
+
+    fun dismissLinkInfo() {
+        _state.update { it.copy(linkInfo = null) }
+    }
+
+    fun dismissProperties() {
+        _state.update { it.copy(properties = null) }
+    }
+
+    // ---------- Clipboard / links / properties ----------
+
+    fun copyText(text: String, label: String, doneMessage: String) {
+        runCatching {
+            val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText(label, text))
+        }
+        _state.update { it.copy(message = doneMessage) }
+    }
+
+    fun copyLinkSelected() {
+        val s = _state.value
+        val server = s.server ?: return
+        if (s.pane != BrowserPane.REMOTE) {
+            _state.update { it.copy(message = "کپی لینک فقط برای فایل‌های روی سرور است") }
+            return
+        }
+        val items = selectedRemote()
+        if (items.isEmpty()) return
+        val urls = items.map { PublicLinks.urlFor(server, it.path) }
+        _state.update {
+            it.copy(linkInfo = LinkInfo(name = if (items.size == 1) items.first().name else "${items.size} فایل", urls = urls))
+        }
+    }
+
+    fun copyLink(file: RemoteFile) {
+        val server = _state.value.server ?: return
+        val url = PublicLinks.urlFor(server, file.path)
+        _state.update {
+            it.copy(linkInfo = LinkInfo(name = file.name, urls = listOf(url)))
+        }
+    }
+
+    fun copySelectedPath() {
+        val s = _state.value
+        val items = if (s.pane == BrowserPane.REMOTE) selectedRemote() else selectedLocal()
+        if (items.isEmpty()) return
+        val text = items.joinToString("\n") { item ->
+            if (s.pane == BrowserPane.REMOTE) {
+                (item as RemoteFile).path
+            } else {
+                (item as LocalFileItem).path
+            }
+        }
+        copyText(text, "مسیر فایل", "مسیر فایل کپی شد")
+    }
+
+    fun showProperties() {
+        val s = _state.value
+        val path = s.selected.singleOrNull() ?: return
+        if (s.pane == BrowserPane.REMOTE) {
+            val f = s.remoteFiles.firstOrNull { it.path == path } ?: return
+            val server = s.server ?: return
+            _state.update {
+                it.copy(
+                    properties = FileProperties(
+                        name = f.name,
+                        path = f.path,
+                        isRemote = true,
+                        isDirectory = f.isDirectory,
+                        size = f.size,
+                        modifiedAt = f.modifiedAt,
+                        permissions = f.permissions,
+                        publicUrl = if (f.isDirectory) PublicLinks.urlFor(server, f.path) else PublicLinks.urlFor(server, f.path)
+                    )
+                )
+            }
+        } else {
+            val f = s.localFiles.firstOrNull { it.path == path } ?: return
+            _state.update {
+                it.copy(
+                    properties = FileProperties(
+                        name = f.name,
+                        path = f.path,
+                        isRemote = false,
+                        isDirectory = f.isDirectory,
+                        size = f.size,
+                        modifiedAt = f.modifiedAt
+                    )
+                )
+            }
+        }
+    }
+
+    fun computePropertiesHash() {
+        val props = _state.value.properties ?: return
+        val server = _state.value.server
+        if (props.isDirectory || props.hashing) return
+        _state.update { it.copy(properties = props.copy(hashing = true, hash = null)) }
+        viewModelScope.launch {
+            try {
+                val hash = withContext(Dispatchers.IO) {
+                    if (props.isRemote && server != null) {
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        val sink = object : OutputStream() {
+                            override fun write(b: Int) = Unit
+                            override fun write(b: ByteArray, off: Int, len: Int) = Unit
+                        }
+                        val digestOut = DigestOutputStream(sink, digest)
+                        ConnectionManager.getClient(server).download(props.path, digestOut, {})
+                        digestOut.flush()
+                        HashUtil.hex(digest.digest())
+                    } else {
+                        HashUtil.sha256(File(props.path))
+                    }
+                }
+                _state.update { st ->
+                    val current = st.properties
+                    if (current != null && current.path == props.path) {
+                        st.copy(properties = current.copy(hashing = false, hash = hash))
+                    } else {
+                        st
+                    }
+                }
+            } catch (e: Exception) {
+                _state.update { st ->
+                    val current = st.properties
+                    if (current != null && current.path == props.path) {
+                        st.copy(properties = current.copy(hashing = false))
+                    } else {
+                        st
+                    }
+                }
+                _state.update { it.copy(message = e.message ?: "محاسبه هش ناموفق بود") }
+            }
+        }
+    }
+
+    fun calculateSelectedSize() {
+        val s = _state.value
+        val server = s.server ?: return
+        val remoteItems = selectedRemote()
+        val localItems = selectedLocal()
+        if (s.pane == BrowserPane.REMOTE && remoteItems.isEmpty()) return
+        if (s.pane == BrowserPane.LOCAL && localItems.isEmpty()) return
+        viewModelScope.launch {
+            _state.update { it.copy(busyText = "در حال محاسبه حجم...") }
+            try {
+                val total = withContext(Dispatchers.IO) {
+                    if (s.pane == BrowserPane.REMOTE) {
+                        val client = ConnectionManager.getClient(server)
+                        var sum = 0L
+                        val queue = ArrayDeque<String>()
+                        var visited = 0
+                        for (item in remoteItems) {
+                            if (item.isDirectory) queue.add(item.path) else sum += item.size
+                        }
+                        while (queue.isNotEmpty() && visited < 2000) {
+                            val dir = queue.removeFirst()
+                            visited++
+                            val children = runCatching { client.list(dir) }.getOrNull() ?: continue
+                            for (child in children) {
+                                if (child.isDirectory) {
+                                    if (!child.isSymlink) queue.add(child.path)
+                                } else {
+                                    sum += child.size
+                                }
+                            }
+                        }
+                        sum
+                    } else {
+                        localItems.sumOf { item ->
+                            val f = File(item.path)
+                            if (f.isDirectory) f.walkTopDown().filter { it.isFile }.sumOf { it.length() } else f.length()
+                        }
+                    }
+                }
+                _state.update {
+                    it.copy(busyText = null, message = "حجم کل: ${Format.size(total)}")
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(busyText = null, message = e.message ?: "محاسبه حجم ناموفق بود") }
+            }
+        }
+    }
+
+    // ---------- Bookmarks ----------
+
+    fun toggleBookmarkCurrent() {
+        val s = _state.value
+        if (s.pane != BrowserPane.REMOTE) {
+            _state.update { it.copy(message = "بوک‌مارک فقط برای پوشه‌های سرور است") }
+            return
+        }
+        val path = s.remotePath.ifBlank { "/" }
+        viewModelScope.launch {
+            val added = settingsRepo.toggleBookmark(serverId, path)
+            val list = settingsRepo.bookmarks()[serverId] ?: emptyList()
+            _state.update {
+                it.copy(
+                    bookmarks = list,
+                    message = if (added) "پوشه به بوک‌مارک‌ها اضافه شد" else "از بوک‌مارک‌ها حذف شد"
+                )
+            }
+        }
+    }
+
+    fun removeBookmark(path: String) {
+        viewModelScope.launch {
+            settingsRepo.removeBookmark(serverId, path)
+            val list = settingsRepo.bookmarks()[serverId] ?: emptyList()
+            _state.update { it.copy(bookmarks = list, message = "بوک‌مارک حذف شد") }
+        }
+    }
+
+    fun jumpToBookmark(path: String) {
+        setPane(BrowserPane.REMOTE)
+        jumpToRemote(path)
+    }
+
+    // ---------- Deep remote search ----------
+
+    fun searchRemoteRecursive() {
+        val s = _state.value
+        val server = s.server ?: return
+        val query = s.search.trim()
+        if (s.pane != BrowserPane.REMOTE || query.isEmpty() || s.searching) return
+        viewModelScope.launch {
+            _state.update { it.copy(searching = true, searchResults = null) }
+            try {
+                val results = withContext(Dispatchers.IO) {
+                    val client = ConnectionManager.getClient(server)
+                    val found = ArrayList<RemoteFile>()
+                    val queue = ArrayDeque<String>()
+                    queue.add(s.remotePath.ifBlank { "/" })
+                    var visited = 0
+                    val maxDirs = 500
+                    while (queue.isNotEmpty() && visited < maxDirs && found.size < 300) {
+                        val dir = queue.removeFirst()
+                        visited++
+                        val children = runCatching { client.list(dir) }.getOrNull() ?: continue
+                        for (child in children) {
+                            if (child.name.contains(query, ignoreCase = true)) found.add(child)
+                            if (child.isDirectory && !child.isSymlink) queue.add(child.path)
+                        }
+                    }
+                    found.sortedWith(
+                        compareBy<RemoteFile> { if (it.isDirectory) 0 else 1 }.thenBy { it.name.lowercase() }
+                    )
+                }
+                _state.update {
+                    it.copy(
+                        searching = false,
+                        searchResults = results,
+                        message = if (results.isEmpty()) "نتیجه‌ای در پوشه‌های زیرین پیدا نشد"
+                        else "${results.size} نتیجه در پوشه‌های زیرین پیدا شد"
+                    )
+                }
+            } catch (e: CancellationException) {
+                _state.update { it.copy(searching = false) }
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(searching = false, message = e.message ?: "جستجو ناموفق بود") }
+            }
+        }
+    }
+
+    fun clearSearchResults() {
+        _state.update { it.copy(searchResults = null) }
+    }
+
+    fun openSearchResult(file: RemoteFile) {
+        if (file.isDirectory) {
+            _state.update { it.copy(searchResults = null, search = "", remotePath = file.path) }
+            loadRemote()
+        } else {
+            val parent = RemotePaths.parent(file.path)
+            _state.update {
+                it.copy(searchResults = null, search = file.name, remotePath = parent)
+            }
+            loadRemote()
+        }
+    }
+
+    fun openSearchResultFolder(file: RemoteFile) {
+        _state.update { it.copy(searchResults = null, search = "", remotePath = RemotePaths.parent(file.path)) }
+        loadRemote()
+    }
+
+    // ---------- Editor ----------
 
     fun startEditing(preview: PreviewData.Text) {
         _state.update {
@@ -264,6 +671,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         File(editor.path).writeText(editor.content)
                     }
                 }
+                remoteCache.clear()
                 _state.update { it.copy(editor = null, message = "فایل ذخیره شد") }
                 if (editor.isRemote) loadRemoteInternal(showBusy = false) else loadLocalInternal()
             } catch (e: Exception) {
@@ -274,6 +682,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
+
+    // ---------- Archive ----------
 
     fun zipSelectedLocal() {
         val s = _state.value
@@ -336,9 +746,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // ---------- Navigation ----------
+
     fun openRemoteDir(dir: RemoteFile) {
         if (!dir.isDirectory) return
-        _state.update { it.copy(remotePath = dir.path, search = "", selected = emptySet()) }
+        _state.update { it.copy(remotePath = dir.path, search = "", selected = emptySet(), searchResults = null) }
         loadRemote()
     }
 
@@ -353,7 +765,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (s.pane == BrowserPane.REMOTE) {
             val parent = RemotePaths.parent(s.remotePath)
             if (parent != s.remotePath) {
-                _state.update { it.copy(remotePath = parent, search = "", selected = emptySet()) }
+                _state.update { it.copy(remotePath = parent, search = "", selected = emptySet(), searchResults = null) }
                 loadRemote()
             }
         } else {
@@ -367,7 +779,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun jumpToRemote(path: String) {
-        _state.update { it.copy(remotePath = path.ifBlank { "/" }, selected = emptySet()) }
+        _state.update { it.copy(remotePath = path.ifBlank { "/" }, selected = emptySet(), searchResults = null) }
         loadRemote()
     }
 
@@ -386,7 +798,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun selectAll() {
         val s = _state.value
         val paths = if (s.pane == BrowserPane.REMOTE) {
-            s.visibleRemoteFiles.map { it.path }
+            (s.searchResults ?: s.visibleRemoteFiles).map { it.path }
         } else {
             s.visibleLocalFiles.map { it.path }
         }
@@ -399,13 +811,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private fun selectedRemote(): List<RemoteFile> {
         val s = _state.value
-        return s.remoteFiles.filter { it.path in s.selected }
+        return (s.searchResults ?: s.remoteFiles).filter { it.path in s.selected }
     }
 
     private fun selectedLocal(): List<LocalFileItem> {
         val s = _state.value
         return s.localFiles.filter { it.path in s.selected }
     }
+
+    // ---------- Preview ----------
 
     fun previewRemote(file: RemoteFile) {
         if (file.isDirectory) return
@@ -474,6 +888,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // ---------- Transfers ----------
+
     fun downloadSelected() {
         val server = _state.value.server ?: return
         val files = selectedRemote()
@@ -535,6 +951,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 count++
             }
         }
+        remoteCache.clear()
         _state.update { it.copy(selected = emptySet(), message = "$count فایل به صف آپلود اضافه شد") }
     }
 
@@ -560,8 +977,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (files.isEmpty()) return
         val remoteTarget = _state.value.remotePath
         files.forEach { transferManager.upload(server, it, remoteTarget) }
+        remoteCache.clear()
         _state.update { it.copy(message = "${files.size} فایل به صف آپلود اضافه شد") }
     }
+
+    // ---------- File operations ----------
 
     fun deleteSelected() {
         val s = _state.value
@@ -576,8 +996,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         val client = ConnectionManager.getClient(server)
                         paths.forEach { client.delete(it) }
                     }
+                    remoteCache.clear()
                     _state.update {
-                        it.copy(loading = false, selected = emptySet(), message = "${paths.size} مورد حذف شد")
+                        it.copy(loading = false, selected = emptySet(), message = "${paths.size} مورد حذف شد", searchResults = null)
                     }
                     loadRemoteInternal(showBusy = false)
                 } catch (e: Exception) {
@@ -606,7 +1027,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val server = s.server ?: return
         val selectedPath = s.selected.firstOrNull() ?: return
         if (s.pane == BrowserPane.REMOTE) {
-            val item = s.remoteFiles.firstOrNull { it.path == selectedPath } ?: return
+            val item = (s.searchResults ?: s.remoteFiles).firstOrNull { it.path == selectedPath } ?: return
             val newPath = RemotePaths.join(RemotePaths.parent(item.path), name)
             viewModelScope.launch {
                 _state.update { it.copy(loading = true) }
@@ -614,8 +1035,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     withContext(Dispatchers.IO) {
                         ConnectionManager.getClient(server).rename(item.path, newPath)
                     }
+                    remoteCache.clear()
                     _state.update {
-                        it.copy(loading = false, selected = emptySet(), message = "تغییر نام انجام شد")
+                        it.copy(loading = false, selected = emptySet(), message = "تغییر نام انجام شد", searchResults = null)
                     }
                     loadRemoteInternal(showBusy = false)
                 } catch (e: Exception) {
@@ -652,6 +1074,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 _state.update { it.copy(loading = true) }
                 try {
                     withContext(Dispatchers.IO) { ConnectionManager.getClient(server).mkdir(path) }
+                    remoteCache.clear()
                     _state.update { it.copy(loading = false, message = "پوشه ساخته شد") }
                     loadRemoteInternal(showBusy = false)
                 } catch (e: Exception) {
@@ -678,6 +1101,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     withContext(Dispatchers.IO) {
                         ConnectionManager.getClient(server).writeText(path, "")
                     }
+                    remoteCache.clear()
                     _state.update { it.copy(loading = false, message = "فایل ساخته شد") }
                     loadRemoteInternal(showBusy = false)
                 } catch (e: Exception) {
@@ -704,12 +1128,42 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     val client = ConnectionManager.getClient(server)
                     items.forEach { client.chmod(it.path, mode) }
                 }
+                remoteCache.clear()
                 _state.update {
                     it.copy(loading = false, selected = emptySet(), message = "دسترسی‌ها تغییر کرد")
                 }
                 loadRemoteInternal(showBusy = false)
             } catch (e: Exception) {
                 _state.update { it.copy(loading = false, error = e.message ?: "خطا در تغییر دسترسی") }
+            }
+        }
+    }
+
+    fun moveSelectedRemoteTo(targetPath: String) {
+        val s = _state.value
+        val server = s.server ?: return
+        if (s.pane != BrowserPane.REMOTE) return
+        val items = selectedRemote()
+        if (items.isEmpty()) return
+        val targetDir = RemotePaths.normalize(targetPath.ifBlank { "/" })
+        viewModelScope.launch {
+            _state.update { it.copy(busyText = "در حال انتقال...") }
+            try {
+                withContext(Dispatchers.IO) {
+                    val client = ConnectionManager.getClient(server)
+                    for (item in items) {
+                        val dest = RemotePaths.join(targetDir, item.name)
+                        if (dest != item.path) client.rename(item.path, dest)
+                    }
+                }
+                remoteCache.clear()
+                _state.update {
+                    it.copy(busyText = null, selected = emptySet(), message = "${items.size} مورد منتقل شد", searchResults = null)
+                }
+                loadRemoteInternal(showBusy = false)
+            } catch (e: Exception) {
+                _state.update { it.copy(busyText = null, error = e.message ?: "خطا در انتقال") }
+                loadRemoteInternal(showBusy = false)
             }
         }
     }
@@ -738,8 +1192,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         }
                     }
                 }
+                remoteCache.clear()
                 _state.update {
-                    it.copy(busyText = null, selected = emptySet(), message = "$count مورد منتقل شد")
+                    it.copy(busyText = null, selected = emptySet(), message = "$count مورد منتقل شد", searchResults = null)
                 }
                 loadLocalInternal()
                 loadRemoteInternal(showBusy = false)
@@ -799,6 +1254,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         }
                     }
                 }
+                remoteCache.clear()
                 _state.update {
                     it.copy(busyText = null, selected = emptySet(), message = "$count مورد منتقل شد")
                 }

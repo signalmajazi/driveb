@@ -53,7 +53,8 @@ class ServerRepository(private val dao: ServerDao) {
         implicitTls = implicitTls,
         favorite = favorite,
         groupName = groupName,
-        lastConnectedAt = lastConnectedAt
+        lastConnectedAt = lastConnectedAt,
+        publicBaseUrl = publicBaseUrl
     )
 
     private fun ServerConfig.toEntity() = ServerEntity(
@@ -71,6 +72,7 @@ class ServerRepository(private val dao: ServerDao) {
         implicitTls = implicitTls,
         favorite = favorite,
         groupName = groupName,
-        lastConnectedAt = lastConnectedAt
+        lastConnectedAt = lastConnectedAt,
+        publicBaseUrl = publicBaseUrl
     )
 }

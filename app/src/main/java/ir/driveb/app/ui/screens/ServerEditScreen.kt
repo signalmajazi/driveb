@@ -185,6 +185,19 @@ fun ServerEditScreen(
                         label = "گروه (اختیاری)",
                         leadingIcon = Icons.Rounded.Folder
                     )
+                    Spacer(Modifier.height(10.dp))
+                    AppTextField(
+                        value = current.publicBaseUrl,
+                        onValueChange = { value -> update { it.copy(publicBaseUrl = value.trim()) } },
+                        label = "آدرس عمومی سایت برای کپی لینک (اختیاری)",
+                        leadingIcon = Icons.Rounded.Link
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "مثلاً https://example.com یا https://example.com/files — اگر خالی بماند، لینک از روی آدرس سرور ساخته می‌شود.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 

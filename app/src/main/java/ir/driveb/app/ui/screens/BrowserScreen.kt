@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +32,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Close
@@ -55,6 +70,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -69,6 +86,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +94,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import java.io.File
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,7 +128,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class BrowserDialog { NEW_FOLDER, NEW_FILE, RENAME, CHMOD, DELETE }
+private enum class BrowserDialog { NEW_FOLDER, NEW_FILE, RENAME, CHMOD, DELETE, MOVE_TO }
 
 @Composable
 fun BrowserScreen(
@@ -122,6 +145,9 @@ fun BrowserScreen(
 
     var dialog by remember { mutableStateOf<BrowserDialog?>(null) }
     var fabMenu by remember { mutableStateOf(false) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var moreMenu by remember { mutableStateOf(false) }
+    var bookmarksMenu by remember { mutableStateOf(false) }
 
     val uploadLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -146,6 +172,7 @@ fun BrowserScreen(
 
     val server = state.server
     val isRemote = state.pane == BrowserPane.REMOTE
+    val searchResults = state.searchResults
     val displayPath = if (isRemote) {
         state.remotePath
     } else {
@@ -169,11 +196,91 @@ fun BrowserScreen(
                     IconButton(onClick = { viewModel.refresh() }) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "بروزرسانی")
                     }
-                    IconButton(onClick = { viewModel.toggleSort() }) {
-                        Icon(
-                            Icons.Rounded.Sort,
-                            contentDescription = if (state.sortAscending) "نزولی" else "صعودی"
-                        )
+                    Box {
+                        IconButton(onClick = { sortMenu = true }) {
+                            Icon(Icons.Rounded.Sort, contentDescription = "مرتب‌سازی")
+                        }
+                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                            SortField.entries.forEach { field ->
+                                val active = state.sortBy == field
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            field.label + if (active) (if (state.sortAscending) " ↑" else " ↓") else ""
+                                        )
+                                    },
+                                    onClick = {
+                                        viewModel.setSort(field)
+                                        sortMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        IconButton(onClick = { moreMenu = true }) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "بیشتر")
+                        }
+                        DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(if (state.showGrid) "نمای فهرستی" else "نمای شبکه‌ای") },
+                                leadingIcon = {
+                                    Icon(
+                                        if (state.showGrid) Icons.Rounded.ViewList else Icons.Rounded.GridView,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = {
+                                    moreMenu = false
+                                    viewModel.toggleGrid()
+                                }
+                            )
+                            if (isRemote) {
+                                val current = state.remotePath.ifBlank { "/" }
+                                val isBookmarked = current in state.bookmarks
+                                DropdownMenuItem(
+                                    text = { Text(if (isBookmarked) "حذف از بوک‌مارک" else "بوک‌مارک این پوشه") },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    onClick = {
+                                        moreMenu = false
+                                        viewModel.toggleBookmarkCurrent()
+                                    }
+                                )
+                                if (state.bookmarks.isNotEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text("پوشه‌های بوک‌مارک‌شده") },
+                                        leadingIcon = { Icon(Icons.Rounded.Bookmark, contentDescription = null) },
+                                        onClick = {
+                                            moreMenu = false
+                                            bookmarksMenu = true
+                                        }
+                                    )
+                                }
+                                if (state.search.isNotBlank()) {
+                                    DropdownMenuItem(
+                                        text = { Text("جستجوی عمیق در همه پوشه‌ها") },
+                                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                        onClick = {
+                                            moreMenu = false
+                                            viewModel.searchRemoteRecursive()
+                                        }
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("کپی مسیر پوشه فعلی") },
+                                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                                    onClick = {
+                                        moreMenu = false
+                                        viewModel.copyText(current, "مسیر پوشه", "مسیر پوشه کپی شد")
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             )
@@ -224,30 +331,81 @@ fun BrowserScreen(
                         .weight(1f)
                         .height(44.dp)
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.CenterStart
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = displayPath,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        BreadcrumbBar(
+                            isRemote = isRemote,
+                            remotePath = state.remotePath,
+                            localPath = state.localPath,
+                            localRoot = state.localRoot,
+                            onRemoteJump = { viewModel.jumpToRemote(it) },
+                            onLocalJump = { viewModel.jumpToLocal(it) }
                         )
                     }
                 }
             }
             Spacer(Modifier.height(8.dp))
 
-            AppTextField(
-                value = state.search,
-                onValueChange = { viewModel.setSearch(it) },
-                label = "جستجو در این پوشه...",
-                leadingIcon = Icons.Rounded.Search
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AppTextField(
+                    value = state.search,
+                    onValueChange = { viewModel.setSearch(it) },
+                    label = "جستجو در این پوشه...",
+                    leadingIcon = Icons.Rounded.Search,
+                    modifier = Modifier.weight(1f)
+                )
+                if (isRemote && state.search.isNotBlank()) {
+                    Surface(
+                        onClick = { viewModel.searchRemoteRecursive() },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.height(44.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (state.searching) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            Text("عمیق", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
+
+            if (isRemote && searchResults != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "نتایج جستجوی عمیق: ${searchResults.size} مورد",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { viewModel.clearSearchResults() }) { Text("بازگشت به پوشه") }
+                    }
+                }
+            }
 
             if (state.loading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -282,7 +440,8 @@ fun BrowserScreen(
             }
 
             Box(modifier = Modifier.weight(1f)) {
-                val hasItems = if (isRemote) state.visibleRemoteFiles.isNotEmpty() else state.visibleLocalFiles.isNotEmpty()
+                val hasItems = if (searchResults != null) true
+                else if (isRemote) state.visibleRemoteFiles.isNotEmpty() else state.visibleLocalFiles.isNotEmpty()
                 when {
                     state.loading && !hasItems -> {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -310,6 +469,88 @@ fun BrowserScreen(
                             else "عبارت جستجو را تغییر دهید.",
                             icon = Icons.Rounded.Folder
                         )
+                    }
+                    searchResults != null -> {
+                        val results = searchResults
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = 96.dp)
+                        ) {
+                            items(results, key = { "s_${it.path}" }) { file ->
+                                val (icon, tint) = fileVisual(file.name, file.isDirectory)
+                                FileRow(
+                                    name = file.name,
+                                    subtitle = file.path,
+                                    icon = icon,
+                                    tint = tint,
+                                    isDirectory = file.isDirectory,
+                                    selected = file.path in state.selected,
+                                    onClick = {
+                                        if (state.selected.isNotEmpty()) {
+                                            viewModel.toggleSelection(file.path)
+                                        } else if (file.isDirectory) {
+                                            viewModel.openSearchResultFolder(file)
+                                        } else {
+                                            viewModel.openSearchResult(file)
+                                        }
+                                    },
+                                    onLongClick = { viewModel.toggleSelection(file.path) }
+                                )
+                            }
+                        }
+                    }
+                    isRemote && state.showGrid -> {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = 96.dp)
+                        ) {
+                            gridItems(state.visibleRemoteFiles, key = { "gr_${it.path}" }) { file ->
+                                val (icon, tint) = fileVisual(file.name, file.isDirectory)
+                                FileTile(
+                                    name = file.name,
+                                    subtitle = if (file.isDirectory) "پوشه" else Format.size(file.size),
+                                    icon = icon,
+                                    tint = tint,
+                                    selected = file.path in state.selected,
+                                    onClick = {
+                                        if (file.isDirectory) viewModel.openRemoteDir(file)
+                                        else if (state.selected.isEmpty()) viewModel.previewRemote(file)
+                                        else viewModel.toggleSelection(file.path)
+                                    },
+                                    onLongClick = { viewModel.toggleSelection(file.path) }
+                                )
+                            }
+                        }
+                    }
+                    !isRemote && state.showGrid -> {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = 96.dp)
+                        ) {
+                            gridItems(state.visibleLocalFiles, key = { "gl_${it.path}" }) { file ->
+                                val (icon, tint) = fileVisual(file.name, file.isDirectory)
+                                FileTile(
+                                    name = file.name,
+                                    subtitle = if (file.isDirectory) "پوشه" else Format.size(file.size),
+                                    icon = icon,
+                                    tint = tint,
+                                    selected = file.path in state.selected,
+                                    onClick = {
+                                        if (file.isDirectory) viewModel.openLocalDir(file)
+                                        else if (state.selected.isEmpty()) viewModel.previewLocal(file)
+                                        else viewModel.toggleSelection(file.path)
+                                    },
+                                    onLongClick = { viewModel.toggleSelection(file.path) }
+                                )
+                            }
+                        }
                     }
                     else -> {
                         LazyColumn(
@@ -394,7 +635,10 @@ fun BrowserScreen(
                     ) {
                         if (isRemote) {
                             ActionButton(Icons.Rounded.Download, "دانلود") { viewModel.downloadSelected() }
+                            ActionButton(Icons.Rounded.Link, "کپی لینک") { viewModel.copyLinkSelected() }
                             ActionButton(Icons.Rounded.SwapHoriz, "انتقال") { viewModel.moveRemoteToLocal() }
+                            ActionButton(Icons.Rounded.DriveFileMove, "انتقال به...") { dialog = BrowserDialog.MOVE_TO }
+                            ActionButton(Icons.Rounded.Straighten, "حجم کل") { viewModel.calculateSelectedSize() }
                         } else {
                             ActionButton(Icons.Rounded.Upload, "آپلود") { viewModel.uploadSelected() }
                             ActionButton(Icons.Rounded.SwapHoriz, "انتقال") { viewModel.moveLocalToRemote() }
@@ -406,8 +650,21 @@ fun BrowserScreen(
                                     viewModel.extractSelectedLocal()
                                 }
                             }
+                            if (state.selected.size == 1) {
+                                val localFile = File(state.selected.first())
+                                if (localFile.isFile) {
+                                    ActionButton(Icons.Rounded.OpenInNew, "بازکردن") {
+                                        openLocalWithExternal(context, localFile)
+                                    }
+                                    ActionButton(Icons.Rounded.Share, "اشتراک") {
+                                        shareLocalFile(context, localFile)
+                                    }
+                                }
+                            }
                         }
+                        ActionButton(Icons.Rounded.ContentCopy, "کپی مسیر") { viewModel.copySelectedPath() }
                         if (state.selected.size == 1) {
+                            ActionButton(Icons.Rounded.Info, "مشخصات") { viewModel.showProperties() }
                             ActionButton(Icons.Rounded.Edit, "تغییر نام") { dialog = BrowserDialog.RENAME }
                         }
                         if (isRemote) {
@@ -537,13 +794,23 @@ fun BrowserScreen(
                 }
             )
         }
-        BrowserDialog.CHMOD -> TextInputDialog(
-            title = "تغییر دسترسی‌ها",
-            label = "کد دسترسی (مثلاً 755 یا 644)",
-            initial = "755",
+        BrowserDialog.CHMOD -> ChmodDialog(
+            initialMode = state.selected.firstOrNull()?.let { path ->
+                state.remoteFiles.firstOrNull { it.path == path }?.permissions
+            }?.takeIf { it.matches(Regex("[0-7]{3,4}")) } ?: "755",
             onDismiss = { dialog = null },
             onConfirm = {
                 viewModel.chmodSelected(it)
+                dialog = null
+            }
+        )
+        BrowserDialog.MOVE_TO -> TextInputDialog(
+            title = "انتقال به پوشه دیگر",
+            label = "مسیر پوشه مقصد روی سرور (مثلاً /backup)",
+            initial = state.remotePath,
+            onDismiss = { dialog = null },
+            onConfirm = {
+                viewModel.moveSelectedRemoteTo(it)
                 dialog = null
             }
         )
@@ -564,6 +831,63 @@ fun BrowserScreen(
             }
         )
         null -> Unit
+    }
+
+    // Copy link dialog
+    val linkInfo = state.linkInfo
+    if (linkInfo != null) {
+        LinkDialog(
+            info = linkInfo,
+            onCopy = { viewModel.copyText(it, "لینک فایل", "لینک کپی شد") },
+            onShare = { shareText(context, it) },
+            onDismiss = { viewModel.dismissLinkInfo() }
+        )
+    }
+
+    // Properties dialog
+    val props = state.properties
+    if (props != null) {
+        PropertiesDialog(
+            props = props,
+            onCopy = { text, label -> viewModel.copyText(text, label, "کپی شد") },
+            onHash = { viewModel.computePropertiesHash() },
+            onSize = { viewModel.calculateSelectedSize() },
+            onDismiss = { viewModel.dismissProperties() }
+        )
+    }
+
+    // Bookmarks dialog
+    if (bookmarksMenu) {
+        AlertDialog(
+            onDismissRequest = { bookmarksMenu = false },
+            title = { Text("پوشه‌های بوک‌مارک‌شده") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    if (state.bookmarks.isEmpty()) {
+                        Text("هنوز پوشه‌ای را بوک‌مارک نکرده‌اید")
+                    }
+                    state.bookmarks.forEach { path ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                onClick = {
+                                    bookmarksMenu = false
+                                    viewModel.jumpToBookmark(path)
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(path, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            IconButton(onClick = { viewModel.removeBookmark(path) }) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "حذف بوک‌مارک")
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { bookmarksMenu = false }) { Text("بستن") }
+            }
+        )
     }
 
     // Preview
@@ -863,5 +1187,377 @@ private fun fileVisual(name: String, isDirectory: Boolean): Pair<ImageVector, Co
             Icons.Rounded.Code to Color(0xFF2563EB)
         isTextFile(name) -> Icons.Rounded.Description to Color(0xFF0E9F6E)
         else -> Icons.Rounded.InsertDriveFile to Color(0xFF64748B)
+    }
+}
+
+@Composable
+private fun BreadcrumbBar(
+    isRemote: Boolean,
+    remotePath: String,
+    localPath: String,
+    localRoot: String,
+    onRemoteJump: (String) -> Unit,
+    onLocalJump: (String) -> Unit
+) {
+    val rootLabel = if (isRemote) "/" else "حافظه برنامه"
+    val relative = if (isRemote) remotePath else localPath.removePrefix(localRoot)
+    val segments = relative.split('/').filter { it.isNotBlank() }
+    val rootTarget = if (isRemote) "/" else localRoot
+    val onJump: (String) -> Unit = if (isRemote) onRemoteJump else onLocalJump
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = rootLabel,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .combinedClickable(onClick = { onJump(rootTarget) })
+                .padding(horizontal = 6.dp, vertical = 6.dp)
+        )
+        var accumulated = if (isRemote) "" else localRoot
+        segments.forEach { segment ->
+            Text(
+                "/",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            accumulated = if (isRemote) "$accumulated/$segment" else "$accumulated/$segment"
+            val target = accumulated
+            Text(
+                text = segment,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .combinedClickable(onClick = { onJump(target) })
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FileTile(
+    name: String,
+    subtitle: String,
+    icon: ImageVector,
+    tint: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box {
+                TintedIconBox(icon = icon, tint = tint, size = 48)
+                if (selected) {
+                    Icon(
+                        Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(18.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChmodDialog(
+    initialMode: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val digits = initialMode.filter { it in '0'..'7' }.takeLast(3).padStart(3, '7')
+    val bits = remember(initialMode) {
+        BooleanArray(9) { index ->
+            val group = digits[index / 3]
+            val value = group.digitToIntOrNull() ?: 7
+            val mask = when (index % 3) { 0 -> 4; 1 -> 2; else -> 1 }
+            (value and mask) != 0
+        }
+    }
+    val checks = remember(initialMode) { bits.toMutableStateList() }
+    val labels = listOf("خواندن", "نوشتن", "اجرا")
+    val groups = listOf("مالک", "گروه", "دیگران")
+    fun octal(): String = (0..2).joinToString("") { group ->
+        var value = 0
+        if (checks[group * 3]) value += 4
+        if (checks[group * 3 + 1]) value += 2
+        if (checks[group * 3 + 2]) value += 1
+        value.toString()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("تغییر دسترسی‌ها") },
+        text = {
+            Column {
+                groups.forEachIndexed { groupIndex, groupLabel ->
+                    Text(groupLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        labels.forEachIndexed { bitIndex, bitLabel ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Checkbox(
+                                    checked = checks[groupIndex * 3 + bitIndex],
+                                    onCheckedChange = { checked ->
+                                        checks[groupIndex * 3 + bitIndex] = checked
+                                    }
+                                )
+                                Text(bitLabel, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                val mode = octal()
+                Text(
+                    "کد دسترسی: $mode",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(octal()) }) { Text("اعمال") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("انصراف") }
+        }
+    )
+}
+
+@Composable
+private fun LinkDialog(
+    info: LinkInfo,
+    onCopy: (String) -> Unit,
+    onShare: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("لینک عمومی ${info.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "برای دقیق‌تر شدن لینک‌ها، آدرس عمومی سایت را در تنظیمات سرور وارد کنید.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                info.urls.forEach { url ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = url,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TextButton(onClick = { onCopy(url) }) { Text("کپی") }
+                                TextButton(onClick = { onShare(url) }) { Text("اشتراک") }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (info.urls.size > 1) {
+                TextButton(onClick = { onCopy(info.urls.joinToString("\n")) }) { Text("کپی همه") }
+            } else {
+                TextButton(onClick = { onCopy(info.urls.first()) }) { Text("کپی لینک") }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("بستن") }
+        }
+    )
+}
+
+@Composable
+private fun PropertiesDialog(
+    props: FileProperties,
+    onCopy: (String, String) -> Unit,
+    onHash: () -> Unit,
+    onSize: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("مشخصات", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                PropertyRow("نام", props.name)
+                PropertyRow("مسیر", props.path, onCopy = { onCopy(props.path, "مسیر") })
+                PropertyRow("نوع", if (props.isDirectory) "پوشه" else "فایل")
+                PropertyRow("مکان", if (props.isRemote) "روی سرور" else "حافظه محلی")
+                if (!props.isDirectory) PropertyRow("حجم", Format.size(props.size))
+                if (props.modifiedAt > 0L) PropertyRow("تاریخ تغییر", Format.date(props.modifiedAt))
+                if (!props.permissions.isNullOrBlank()) {
+                    PropertyRow("دسترسی", props.permissions)
+                }
+                if (props.isRemote) {
+                    props.publicUrl?.let { url ->
+                        PropertyRow("لینک عمومی", url, onCopy = { onCopy(url, "لینک فایل") })
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!props.isDirectory) {
+                        TextButton(onClick = onHash, enabled = !props.hashing) {
+                            Text(if (props.hashing) "در حال محاسبه هش..." else "محاسبه SHA-256")
+                        }
+                    }
+                    if (props.isDirectory) {
+                        TextButton(onClick = onSize) { Text("محاسبه حجم کل") }
+                    }
+                }
+                props.hash?.let { hash ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("SHA-256", style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                hash,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace
+                            )
+                            TextButton(onClick = { onCopy(hash, "هش SHA-256") }) { Text("کپی هش") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("بستن") }
+        }
+    )
+}
+
+@Composable
+private fun PropertyRow(label: String, value: String, onCopy: (() -> Unit)? = null) {
+    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                value,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f)
+            )
+            if (onCopy != null) {
+                IconButton(onClick = onCopy, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = "کپی", modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}
+
+private fun mimeTypeOf(file: File): String {
+    val ext = file.name.substringAfterLast('.', "").lowercase()
+    return when (ext) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "gif" -> "image/gif"
+        "webp" -> "image/webp"
+        "pdf" -> "application/pdf"
+        "txt", "md", "log" -> "text/plain"
+        "mp4" -> "video/mp4"
+        "mp3" -> "audio/mpeg"
+        "zip" -> "application/zip"
+        else -> "*/*"
+    }
+}
+
+private fun openLocalWithExternal(context: Context, file: File) {
+    runCatching {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mimeTypeOf(file))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }.onFailure {
+        android.widget.Toast.makeText(context, "برنامه‌ای برای بازکردن این فایل پیدا نشد", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun shareLocalFile(context: Context, file: File) {
+    runCatching {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = mimeTypeOf(file)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(intent, "اشتراک فایل"))
+    }.onFailure {
+        android.widget.Toast.makeText(context, "اشتراک‌گذاری ناموفق بود", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun shareText(context: Context, text: String) {
+    runCatching {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(intent, "اشتراک لینک"))
     }
 }

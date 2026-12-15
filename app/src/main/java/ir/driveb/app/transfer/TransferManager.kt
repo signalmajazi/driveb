@@ -100,6 +100,11 @@ class TransferManager(
                     val client = ConnectionManager.getClient(server)
                     var lastTime = System.currentTimeMillis()
                     var lastBytes = 0L
+                    val limitKbps = runCatching {
+                        (context.applicationContext as? App)?.settingsRepository?.current()?.speedLimitKbps ?: 0
+                    }.getOrDefault(0)
+                    val limitBps = limitKbps.toLong() * 1024L
+                    val throttleStart = System.currentTimeMillis()
                     val progress: (Long) -> Unit = { done ->
                         val now = System.currentTimeMillis()
                         if (now - lastTime >= 300L) {
@@ -114,6 +119,14 @@ class TransferManager(
                             }
                             lastTime = now
                             lastBytes = done
+                        }
+                        // Optional speed cap (KB/s) applied by pausing the IO thread briefly.
+                        if (limitBps > 0L && done > 0L) {
+                            val targetMs = done * 1000L / limitBps
+                            val overdue = targetMs - (System.currentTimeMillis() - throttleStart)
+                            if (overdue > 0L) {
+                                runCatching { Thread.sleep(minOf(overdue, 2000L)) }
+                            }
                         }
                     }
                     when (snapshot.direction) {
