@@ -1190,6 +1190,7 @@ private fun fileVisual(name: String, isDirectory: Boolean): Pair<ImageVector, Co
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BreadcrumbBar(
     isRemote: Boolean,
@@ -1313,7 +1314,7 @@ private fun ChmodDialog(
             (value and mask) != 0
         }
     }
-    val checks = remember(initialMode) { bits.toMutableStateList() }
+    val checks = remember(initialMode) { bits.toList().toMutableStateList() }
     val labels = listOf("خواندن", "نوشتن", "اجرا")
     val groups = listOf("مالک", "گروه", "دیگران")
     fun octal(): String = (0..2).joinToString("") { group ->
