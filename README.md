@@ -1,22 +1,23 @@
-# مدیر FTP (FTP Manager)
+# DriveB
 
-نرم‌افزار اندروید مدیریت سرورهای FTP / FTPS / SFTP و مدیریت فایل، با رابط کاربری فارسی، راست‌به‌چپ، تم سبزآبی–آبی و کارت‌های گرد (الهام‌گرفته از ظاهر اسکرین‌شات‌های مرجع).
+نرم‌افزار اندروید مدیریت سرورهای FTP / FTPS / SFTP / WebDAV و مدیریت فایل، با رابط کاربری فارسی، راست‌به‌چپ، تم سبزآبی–آبی و کارت‌های گرد.
 
-> نام بسته (applicationId): `ir.ftpmanager.app` — حداقل نسخه اندروید: 8.0 (API 26) — هدف: API 35
+> نام بسته (applicationId): `ir.driveb.app` — حداقل نسخه اندروید: 8.0 (API 26) — هدف: API 35
 
 ---
 
 ## ✨ قابلیت‌ها
 
 ### اتصال و مدیریت سرور
-- پشتیبانی از سه پروتکل: **FTP**، **FTPS** (صراحتاً TLS و Implicit TLS) و **SFTP** (کلید خصوصی OpenSSH/PEM با رمز اختیاری)
+- پشتیبانی از چهار پروتکل: **FTP**، **FTPS** (صراحتاً TLS و Implicit TLS)، **SFTP** (کلید خصوصی OpenSSH/PEM با رمز اختیاری) و **WebDAV** (HTTP/HTTPS با Basic Auth)
 - اتصال سریع (Quick Connect) با انتخاب پروتکل، هاست، پورت، نام کاربری و رمز
 - افزودن، ویرایش و حذف سرور با نام نمایشی، گروه‌بندی و مسیر شروع دلخواه (مثل `/public_html`)
-- حالت Passive و Implicit TLS قابل تنظیم برای هر سرور
+- حالت Passive و Implicit TLS قابل تنظیم برای هر سرور؛ گزینه HTTPS برای WebDAV
 - تست اتصال قبل از ذخیره و نمایش مسیر جاری و تعداد آیتم‌ها
 - علامت‌گذاری سرورهای محبوب (⭐) و نمایش بالای لیست
 - جستجوی سرور بر اساس نام، هاست یا گروه
 - قطع اتصال دستی سرورها
+- **تب‌های چند سرور:** چند سرور را هم‌زمان باز کنید و با تب‌های بالای صفحه بین آن‌ها جابه‌جا شوید
 
 ### امنیت
 - رمز عبور، کلید خصوصی و رمز کلید هر سرور با **AES-256-GCM** و کلید داخل **AndroidKeyStore** رمزنگاری و ذخیره می‌شوند (Room/دیتابیس محلی)
@@ -24,6 +25,7 @@
 - **ورود با اثر انگشت** (BiometricPrompt؛ اثر انگشت یا قفل صفحه دستگاه)
 - **قفل خودکار** بعد از خروج از برنامه: فوری / ۱ / ۵ / ۱۵ دقیقه
 - امکان تغییر رمز ۴ رقمی از تنظیمات
+- **گاوصندوق رمزنگاری‌شده (Vault):** فایل‌های مهم را با AES-256-GCM و کلید دستگاه به‌صورت رمزنگاری‌شده داخل برنامه نگه دارید و در صورت نیاز استخراج کنید
 - `allowBackup=false` و عدم ارسال داده به بیرون
 
 ### مرورگر فایل دوطرفه (سرور ↔ حافظه داخلی)
@@ -40,11 +42,15 @@
 - **آپلود** از حافظه داخلی و از حافظه گوشی (File Picker سیستم / SAF) با پشتیبانی از چند فایل
 - **انتقال (Move)** بین سرور و حافظه محلی در هر دو جهت، همراه با پوشه‌ها
 - **پیش‌نمایش** تصویر و فایل‌های متنی/کد قبل از دانلود یا بعد از انتخاب
+- **ویرایشگر متن/کد:** فایل‌های متنی سرور و محلی را در برنامه ویرایش و ذخیره کنید
+- **پخش‌کننده داخلی:** ویدیو و موسیقی را پیش از دانلود/انتقال پخش کنید (فایل راه دور ابتدا در حافظه موقت دانلود می‌شود)
+- **مدیر آرشیو ZIP:** انتخاب چند فایل محلی و ساخت فایل ZIP، و استخراج فایل‌های ZIP محلی (با محافظت در برابر مسیرهای ناامن)
 
 ### انتقال‌ها (Transfer Manager)
 - صف انتقال با اجرای هم‌زمان تا ۳ فایل
 - نمایش پیشرفت، حجم انجام‌شده/کل، **سرعت لحظه‌ای** و وضعیت هر انتقال
 - لغو، تلاش مجدد (Retry) و پاک‌کردن تاریخچه
+- **ادامه دانلود (Resume):** دانلود قطع‌شده از فایل `.part` ادامه می‌یابد (FTP با REST، SFTP با offset، WebDAV با Range؛ در صورت پشتیبانی نکردن سرور، دانلود از ابتدا تکرار می‌شود)
 - ادامه کار در پس‌زمینه با **Foreground Service** و نوتیفیکیشن پیشرفت (نوع dataSync)
 - دانلود امن: ابتدا در فایل `.part` و سپس تغییر نام نهایی
 - جلوگیری از بازنویسی با نام‌گذاری خودکار «نام (1)»
@@ -53,6 +59,7 @@
 - تم: سیستم / روشن / تیره
 - قفل برنامه، اثر انگشت، زمان قفل خودکار
 - نمایش فایل‌های مخفی
+- دسترسی به گاوصندوق امن
 - **پشتیبان‌گیری و بازیابی سرورها** در قالب فایل JSON (خروجی و ورودی)
 - نمایش فضای اشغال‌شده حافظه داخلی برنامه و اطلاعات نسخه
 
@@ -69,85 +76,69 @@
 - Room 2.6.1 (دیتابیس سرورها)، DataStore Preferences (تنظیمات)
 - Apache Commons Net 3.11.1 (FTP/FTPS)
 - JSch (mwiede) 0.2.17 (SFTP)
+- WebDAV با `HttpURLConnection` و `XmlPullParser` (بدون کتابخانه اضافه)
 - Coil 2.7.0 (پیش‌نمایش تصویر)
 - androidx.biometric 1.1.0
 - kotlinx.serialization (پشتیبان JSON)
 
 ## 📁 ساختار پروژه
 ```
-app/src/main/java/ir/ftpmanager/app/
+app/src/main/java/ir/driveb/app/
 ├── App.kt                     # کلاس Application (دیتابیس، ریپوها، TransferManager)
-├── MainActivity.kt            # Activity اصلی، تم، قفل، تب‌ها
+├── MainActivity.kt            # Activity اصلی، تم، قفل، تب‌ها و تب‌های چند سرور
 ├── model/Models.kt            # ServerConfig, RemoteFile, ProtocolType ...
 ├── data/
 │   ├── CryptoManager.kt       # رمزنگاری AES-GCM و هش PIN
+│   ├── VaultManager.kt        # گاوصندوق رمزنگاری‌شده
 │   ├── ServerRepository.kt
 │   ├── SettingsRepository.kt
 │   ├── local/ServerEntity.kt  # Room
-│   └── remote/                # FtpRemoteClient, SftpRemoteClient, ConnectionManager
+│   └── remote/                # FtpRemoteClient, SftpRemoteClient, WebDavRemoteClient, ConnectionManager
 ├── transfer/                  # TransferManager, TransferService, مدل‌ها
 ├── ui/
 │   ├── theme/Theme.kt
 │   ├── components/Components.kt
-│   └── screens/               # Servers, ServerEdit, Browser, Transfers, Settings, Lock
-└── util/LocalStorage.kt       # حافظه داخلی، فرمت‌دهی حجم/سرعت/تاریخ
+│   └── screens/               # Servers, ServerEdit, Browser, MediaPlayerDialog, Transfers, Settings, Vault, Lock
+└── util/
+    ├── LocalStorage.kt        # حافظه داخلی، فرمت‌دهی حجم/سرعت/تاریخ
+    └── ArchiveManager.kt      # ساخت و استخراج ZIP
 ```
 
 ---
 
 ## 🛠 ساخت و بیلد
 
-پیش‌نیاز روی سیستم بیلد (یا سرور):
-- JDK 17
-- Android SDK با Platform 35 و Build-Tools 35 (از طریق Android Studio یا Command-line Tools)
-- متغیر محیطی `ANDROID_HOME` یا فایل `local.properties` با مقدار `sdk.dir=...`
+بیلد رسمی روی **GitHub Actions** انجام می‌شود:
+- Workflow: `.github/workflows/build.yml`
+- با هر push به شاخه `main` (یا اجرای دستی از تب Actions) نسخه ریلیز APK و AAB ساخته می‌شود
+- `versionCode` به‌صورت خودکار `1000 + شماره اجرای GitHub` است تا هر نسخه جدید روی نسخه قبلی نصب شود
+- فایل‌ها در یک **GitHub Release** با تگ `v1.0.0-b<شماره اجرا>` و نام `DriveB.apk` و `DriveB.aab` منتشر می‌شوند
+- خروجی APK در Artifact با نام `DriveB-APK` هم ذخیره می‌شود
 
-دستورها:
+بیلد محلی (در صورت نیاز روی سیستم دارای Android SDK):
 ```bash
-./gradlew assembleDebug        # خروجی: app/build/outputs/apk/debug/app-debug.apk
-./gradlew assembleRelease      # خروجی APK ریلیز
-./gradlew bundleRelease        # خروجی AAB ریلیز (برای مایکت/بازار)
+./gradlew assembleRelease        # خروجی APK ریلیز
+./gradlew bundleRelease          # خروجی AAB ریلیز (برای مایکت/بازار)
 ```
 
-> در محیط کانتینری فعلی، بیلد اندروید و Gradle مجاز نیست (منابع محدود است) و برای ساخت APK/AAB باید دستورها روی سرور SSH اجرا شوند.
+> در محیط کانتینری فعلی، بیلد اندروید و Gradle مجاز نیست (منابع محدود است) و بیلد از طریق GitHub Actions انجام می‌شود.
 
-### امضای دیجیتال (برای انتشار در مایکت و بازار)
-
-1. ساخت keystore (یک بار، محفوظ نگه دارید و گم نکنید):
-```bash
-keytool -genkeypair -v -keystore ftpmanager-release.jks -keyalg RSA -keysize 2048 \
-  -validity 10000 -alias ftpmanager -storepass <رمز-کی‌استور> -keypass <رمز-کی>
-```
-2. فایل `keystore.properties` در ریشه پروژه بسازید:
-```properties
-storeFile=ftpmanager-release.jks
-storePassword=<رمز-کی‌استور>
-keyAlias=ftpmanager
-keyPassword=<رمز-کی>
-```
-3. بیلد ریلیز:
-```bash
-./gradlew assembleRelease
-./gradlew bundleRelease
-```
-فایل `keystore.properties` و `*.jks` در `.gitignore` هستند و هرگز در گیت قرار نمی‌گیرند.
+### امضای دیجیتال
+- کلید امضای نسخه ریلیز در `signing/driveb-release.p12` (نوع PKCS12، الیاس `driveb`) نگهداری می‌شود و از طریق `signing/signing.properties` به Gradle داده می‌شود.
+- چون شناسه بسته `ir.driveb.app` و کلید امضا در همه نسخه‌ها ثابت است، نسخه‌های جدید به‌صورت **بروزرسانی** روی نسخه نصب‌شده قرار می‌گیرند.
+- برای امنیت بیشتر در انتشار عمومی، می‌توانید کلید را در GitHub Secrets نگه دارید و از آن در workflow استفاده کنید؛ در این مخزن برای سادگی بیلد، فایل امضا در `signing/` قرار دارد.
 
 ### انتشار در مایکت و بازار
 - **مایکت:** پنل توسعه‌دهنده مایکت (developer.myket.ir) — APK یا AAB ریلیز را آپلود کنید؛ به آیکون، اسکرین‌شات، توضیحات و رده‌بندی سنی نیاز دارد.
-- **بازار:** پنل توسعه‌دهنده کافه‌بازار (cafebazaar.ir/developers) — APK امضا شده (و در صورت پشتیبانی AAB) را آپلود کنید.
-- نام فارسی برنامه در `res/values-fa/strings.xml` («مدیر FTP») قرار دارد؛ برای تغییر نام به دلخواه، همان‌جا و در `res/values/strings.xml` ویرایش کنید.
-- پیش از انتشار نهایی، `applicationId` را در `app/build.gradle.kts` به شناسه دلخواه خود (مثلاً `ir.yourname.ftpmanager`) تغییر دهید و `versionCode` را برای هر نسخه جدید افزایش دهید.
+- **بازار:** پنل توسعه‌دهنده کافه‌بازار (cafebazaar.ir/developers) — APK امضا شده را آپلود کنید.
+- نام برنامه در `res/values-fa/strings.xml` و `res/values/strings.xml` (`DriveB`) قرار دارد.
 - آیکون برنامه در `res/drawable/ic_launcher_foreground.xml` و `res/mipmap-anydpi-v26/` قابل تغییر است.
 
 ---
 
 ## 🔭 ایده‌های توسعه آینده (اختیاری)
-- پشتیبانی از WebDAV و S3
-- مدیر دانلود داخلی با ادامه دانلود (Resume) و پخش‌کننده داخلی ویدیو/موسیقی
-- رمزگذاری فایل مخفی (Vault) مشابه Solid Explorer
-- ویرایشگر متن و کد داخل برنامه
-- مدیر آرشیو (ZIP/استخراج)
-- اتصال هم‌زمان به چند سرور به‌صورت تب‌های جداگانه
+- پشتیبانی از S3
 - تاریخچه دانلود و آپلود، میان‌بر فایل‌های موردعلاقه
 - پشتیبانی از کلیدهای هاردور/Passkey برای ورود سریع‌تر
 - ذخیره تنظیمات قفل و رمز در Backup رمزگذاری‌شده
+- پخش‌کننده با کنترل سرعت و زیرنویس
