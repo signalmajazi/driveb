@@ -1,0 +1,79 @@
+name: Build DriveB APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: driveb-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform 35 and build-tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release APK and AAB
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          ./gradlew assembleRelease bundleRelease -PversionCodeOverride=$VERSION_CODE --no-daemon 2>&1 | tee build.log
+
+      - name: Collect outputs
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/DriveB.apk
+          cp app/build/outputs/bundle/release/app-release.aab dist/DriveB.aab
+          ls -la dist
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriveB-APK
+          path: dist/DriveB.apk
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.0-b${GITHUB_RUN_NUMBER}"
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" dist/DriveB.apk dist/DriveB.aab \
+            --target "$GITHUB_SHA" \
+            --title "DriveB 1.0.0 (build ${GITHUB_RUN_NUMBER})" \
+            --notes "فایل APK امضاشده و AAB نسخه DriveB 1.0.0 — build ${GITHUB_RUN_NUMBER} — versionCode $((1000 + GITHUB_RUN_NUMBER))" \
+            --latest
+
+      - name: Save build log on failure
+        if: failure()
+        run: |
+          touch build.log
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan ci-log
+          git rm -rf --cached . > /dev/null 2>&1 || true
+          git add -f build.log
+          git commit -m "CI build log run ${GITHUB_RUN_NUMBER}" || true
+          git push -f origin ci-log

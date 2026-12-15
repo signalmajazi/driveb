@@ -8,21 +8,26 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-val keystoreProps = Properties()
-val keystorePropsFile = rootProject.file("keystore.properties")
-if (keystorePropsFile.exists()) {
-    keystorePropsFile.inputStream().use { keystoreProps.load(it) }
-}
+fun loadProps(file: java.io.File): Properties? =
+    if (file.exists()) Properties().apply { file.inputStream().use { load(it) } } else null
+
+val keystoreProps = loadProps(rootProject.file("keystore.properties"))
+    ?: loadProps(rootProject.file("signing/signing.properties"))
+val signingLabel = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { "keystore.properties" }
+    ?: "signing/signing.properties"
 
 android {
-    namespace = "ir.ftpmanager.app"
+    namespace = "ir.driveb.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "ir.ftpmanager.app"
+        applicationId = "ir.driveb.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        // CI passes an increasing versionCode on every build so newer APKs
+        // install over older ones without uninstalling.
+        val ciVersionCode = (project.findProperty("versionCodeOverride") as String?)?.toIntOrNull()
+        versionCode = ciVersionCode ?: 1
         versionName = "1.0.0"
         vectorDrawables {
             useSupportLibrary = true
@@ -30,12 +35,13 @@ android {
     }
 
     signingConfigs {
-        if (keystorePropsFile.exists()) {
+        if (keystoreProps != null) {
             create("release") {
                 storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
                 storePassword = keystoreProps.getProperty("storePassword")
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")
+                storeType = keystoreProps.getProperty("storeType") ?: "PKCS12"
             }
         }
     }
@@ -47,7 +53,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            if (keystorePropsFile.exists()) {
+            if (keystoreProps != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
