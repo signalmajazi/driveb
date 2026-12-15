@@ -88,8 +88,8 @@ jobs:
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" dist/DriveB.apk dist/DriveB.aab \
             --target "$GITHUB_SHA" \
-            --title "DriveB 1.0.0 (build ${GITHUB_RUN_NUMBER})" \
-            --notes "فایل APK امضاشده و AAB نسخه DriveB 1.0.0 — build ${GITHUB_RUN_NUMBER} — versionCode $((1000 + GITHUB_RUN_NUMBER))" \
+            --title "DriveB 1.1.0 (build ${GITHUB_RUN_NUMBER})" \
+            --notes "فایل APK امضاشده و AAB نسخه DriveB 1.1.0 — build ${GITHUB_RUN_NUMBER} — versionCode $((1000 + GITHUB_RUN_NUMBER))" \
             --latest
 
       - name: Save build log on failure
