@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.driveb.app.model.ProtocolType
 import ir.driveb.app.ui.theme.BrandGradient
+import ir.driveb.app.ui.theme.MintCard
 import ir.driveb.app.ui.theme.Teal
 import ir.driveb.app.ui.theme.TealSoft
 
@@ -117,6 +119,84 @@ fun SoftButton(
     }
 }
 
+/** Light square icon button used for secondary actions (test, edit, refresh...). */
+@Composable
+fun SoftIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    size: Int = 42,
+    tint: Color = Teal,
+    background: Color = TealSoft.copy(alpha = 0.55f)
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled && !loading,
+        shape = RoundedCornerShape(13.dp),
+        color = background,
+        contentColor = tint,
+        modifier = modifier.size(size.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = tint
+                )
+            } else {
+                Icon(
+                    icon,
+                    contentDescription = contentDescription,
+                    tint = if (enabled) tint else tint.copy(alpha = 0.45f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+/** Compact label/value tile used in the connected-server stats grid. */
+@Composable
+fun MetricTile(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    accent: Color = Teal
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f))
+            .padding(horizontal = 11.dp, vertical = 9.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 @Composable
 fun SectionCard(
     modifier: Modifier = Modifier,
@@ -127,8 +207,8 @@ fun SectionCard(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-        shadowElevation = 1.dp
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
+        shadowElevation = 0.dp
     ) {
         Column(modifier = Modifier.padding(padding.dp), content = content)
     }

@@ -19,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -43,7 +45,7 @@ class TransferManager(
 
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val nextId = AtomicLong(1L)
-    private val semaphore = Semaphore(3)
+    private val semaphore = Semaphore(4)
     private var serviceStarted = false
 
     fun download(server: ServerConfig, remotePath: String, localFile: File): Long {
@@ -97,7 +99,11 @@ class TransferManager(
                 try {
                     val server = repo.get(snapshot.serverId)
                         ?: throw IllegalStateException("سرور پیدا نشد")
-                    val client = ConnectionManager.getClient(server)
+                    // Each transfer prefers its own connection so several uploads run in
+                    // parallel instead of waiting on the shared browsing connection.
+                    val dedicated = runCatching { ConnectionManager.openDedicated(server) }.getOrNull()
+                    val client = dedicated ?: ConnectionManager.getClient(server)
+                    try {
                     var lastTime = System.currentTimeMillis()
                     var lastBytes = 0L
                     val limitKbps = runCatching {
@@ -191,6 +197,13 @@ class TransferManager(
                                     totalBytes = total,
                                     speedBps = 0L
                                 )
+                            }
+                        }
+                    }
+                    } finally {
+                        if (dedicated != null) {
+                            withContext(NonCancellable) {
+                                runCatching { dedicated.disconnect() }
                             }
                         }
                     }

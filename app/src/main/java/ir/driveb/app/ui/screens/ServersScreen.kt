@@ -1,6 +1,15 @@
 package ir.driveb.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,30 +25,40 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +66,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,24 +77,41 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ir.driveb.app.R
 import ir.driveb.app.data.remote.ConnectionManager
+import ir.driveb.app.data.remote.ConnectionStats
 import ir.driveb.app.model.ProtocolType
 import ir.driveb.app.model.ServerConfig
+import ir.driveb.app.transfer.TransferStatus
+import ir.driveb.app.transfer.TransferTask
 import ir.driveb.app.ui.components.AppTextField
-import ir.driveb.app.ui.components.EmptyState
 import ir.driveb.app.ui.components.GradientButton
+import ir.driveb.app.ui.components.InfoRow
+import ir.driveb.app.ui.components.MetricTile
 import ir.driveb.app.ui.components.ProtocolBadge
 import ir.driveb.app.ui.components.SectionCard
 import ir.driveb.app.ui.components.SectionTitle
 import ir.driveb.app.ui.components.SoftButton
+import ir.driveb.app.ui.components.SoftIconButton
 import ir.driveb.app.ui.components.TintedIconBox
 import ir.driveb.app.ui.theme.BrandGradient
+import ir.driveb.app.ui.theme.Teal
+import ir.driveb.app.ui.theme.TealDark
+import ir.driveb.app.ui.theme.TealSoft
+import ir.driveb.app.util.Format
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -87,8 +124,11 @@ fun ServersScreen(
     val servers by viewModel.servers.collectAsStateWithLifecycle()
     val tests by viewModel.tests.collectAsStateWithLifecycle()
     val quickState by viewModel.quickConnect.collectAsStateWithLifecycle()
+    val connections by viewModel.connections.collectAsStateWithLifecycle()
+    val transfers by viewModel.transfers.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<ServerConfig?>(null) }
+    var collapsedGroups by remember { mutableStateOf(setOf<String>()) }
 
     val filtered = remember(servers, query) {
         if (query.isBlank()) servers
@@ -98,74 +138,51 @@ fun ServersScreen(
                 it.groupName.contains(query, ignoreCase = true)
         }
     }
-    val grouped = remember(filtered) { filtered.groupBy { it.groupName.ifBlank { "بدون گروه" } } }
+    val serversById = remember(servers) { servers.associateBy { it.id } }
+    val connectedStats = remember(connections, servers) {
+        connections.values
+            .filter { it.serverId in serversById }
+            .sortedBy { it.connectedAt }
+    }
+    val activeTransfers = transfers.count {
+        it.status == TransferStatus.RUNNING || it.status == TransferStatus.QUEUED
+    }
+    val grouped = remember(filtered) {
+        // Put favourites' groups first, keep insertion order otherwise.
+        filtered.groupBy { it.groupName.ifBlank { "بدون گروه" } }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(BrandGradient),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.Dns,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("DriveB", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "مدیریت سرور، دانلود و آپلود فایل",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Surface(
-                    onClick = onAddServer,
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color.Transparent,
-                    contentColor = Color.White,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(BrandGradient, RoundedCornerShape(16.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "افزودن سرور", tint = Color.White)
-                    }
-                }
+        item(key = "header") { HomeHeader(onAddServer = onAddServer) }
+
+        item(key = "search") { SearchBar(query = query, onQueryChange = { query = it }) }
+
+        if (servers.isNotEmpty()) {
+            item(key = "summary") {
+                SummaryRow(
+                    serversCount = servers.size,
+                    connectedCount = connectedStats.size,
+                    transfersCount = activeTransfers
+                )
             }
         }
 
-        item(key = "search") {
-            AppTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = "جستجوی سرور...",
-                leadingIcon = Icons.Rounded.Search,
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Rounded.Clear, contentDescription = "پاک کردن")
-                        }
-                    }
-                } else null
-            )
+        items(connectedStats, key = { "conn_${it.serverId}" }) { stats ->
+            val server = serversById[stats.serverId]
+            if (server != null) {
+                ConnectedServerCard(
+                    server = server,
+                    stats = stats,
+                    transfers = transfers,
+                    onOpen = { onOpenServer(server.id) },
+                    onDisconnect = { viewModel.disconnect(server) },
+                    onRefresh = { viewModel.refreshStats(server.id) }
+                )
+            }
         }
 
         item(key = "quick") {
@@ -179,48 +196,36 @@ fun ServersScreen(
 
         if (servers.isEmpty()) {
             item(key = "empty") {
-                SectionCard {
-                    EmptyState(
-                        title = "هنوز سروری اضافه نشده",
-                        subtitle = "از «اتصال سریع» بالا یا دکمه + گوشه صفحه، اولین سرور FTP / FTPS / SFTP خود را اضافه کنید.",
-                        icon = Icons.Rounded.Dns
-                    )
-                }
+                EmptyServersCard(onAddServer = onAddServer)
             }
         } else {
             grouped.forEach { (groupName, groupServers) ->
+                val isCollapsed = groupName in collapsedGroups
                 item(key = "group_$groupName") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Rounded.Folder,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "$groupName • ${groupServers.size} سرور",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    GroupHeader(
+                        name = groupName,
+                        count = groupServers.size,
+                        collapsed = isCollapsed,
+                        onToggle = {
+                            collapsedGroups = if (isCollapsed) collapsedGroups - groupName
+                            else collapsedGroups + groupName
+                        }
+                    )
+                }
+                if (!isCollapsed) {
+                    items(groupServers, key = { it.id }) { server ->
+                        ServerCard(
+                            server = server,
+                            test = tests[server.id],
+                            connected = server.id in connections,
+                            onOpen = { onOpenServer(server.id) },
+                            onEdit = { onEditServer(server.id) },
+                            onDelete = { deleteTarget = server },
+                            onToggleFavorite = { viewModel.toggleFavorite(server) },
+                            onTest = { viewModel.testConnection(server) },
+                            onDisconnect = { viewModel.disconnect(server) }
                         )
                     }
-                }
-                items(groupServers, key = { it.id }) { server ->
-                    ServerCard(
-                        server = server,
-                        test = tests[server.id],
-                        onOpen = { onOpenServer(server.id) },
-                        onEdit = { onEditServer(server.id) },
-                        onDelete = { deleteTarget = server },
-                        onToggleFavorite = { viewModel.toggleFavorite(server) },
-                        onTest = { viewModel.testConnection(server) },
-                        onDisconnect = { viewModel.disconnect(server) }
-                    )
                 }
             }
         }
@@ -247,6 +252,424 @@ fun ServersScreen(
     }
 }
 
+// ---------- Header / search / summary ----------
+
+@Composable
+private fun HomeHeader(onAddServer: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(BrandGradient),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Rounded.CloudUpload,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(25.dp)
+            )
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text("DriveB", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "مدیریت فایل سرورها",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Surface(
+            onClick = onAddServer,
+            shape = RoundedCornerShape(15.dp),
+            color = Color.Transparent,
+            contentColor = Color.White,
+            modifier = Modifier.size(46.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(BrandGradient, RoundedCornerShape(15.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.Add,
+                    contentDescription = "افزودن سرور",
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchBar(query: String, onQueryChange: (String) -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f))
+    ) {
+        Row(
+            modifier = Modifier
+                .height(46.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Rounded.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) {
+                    Text(
+                        "جستجوی سرور، آدرس یا گروه...",
+                        fontSize = 13.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        maxLines = 1
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        fontSize = 13.5.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    cursorBrush = SolidColor(Teal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (query.isNotEmpty()) {
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    Icons.Rounded.Clear,
+                    contentDescription = "پاک کردن جستجو",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .clickable { onQueryChange("") }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryRow(serversCount: Int, connectedCount: Int, transfersCount: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        SummaryTile(
+            label = "سرورها",
+            value = serversCount.toString(),
+            icon = Icons.Rounded.Cloud,
+            accent = Color(0xFF2563EB),
+            modifier = Modifier.weight(1f)
+        )
+        SummaryTile(
+            label = "متصل",
+            value = connectedCount.toString(),
+            icon = Icons.Rounded.Shield,
+            accent = Color(0xFF0E9F6E),
+            modifier = Modifier.weight(1f)
+        )
+        SummaryTile(
+            label = "انتقال فعال",
+            value = transfersCount.toString(),
+            icon = Icons.Rounded.SwapVert,
+            accent = Teal,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun SummaryTile(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
+                Text(
+                    label,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                value,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+// ---------- Connected server live stats ----------
+
+@Composable
+private fun ConnectedServerCard(
+    server: ServerConfig,
+    stats: ConnectionStats,
+    transfers: List<TransferTask>,
+    onOpen: () -> Unit,
+    onDisconnect: () -> Unit,
+    onRefresh: () -> Unit
+) {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(stats.connectedAt) {
+        while (true) {
+            delay(1000L)
+            now = System.currentTimeMillis()
+        }
+    }
+    val accent = protocolAccent(server.protocol)
+    val name = server.name.ifBlank { server.host }
+    val info = stats.info
+    val running = transfers.filter { it.serverId == server.id && it.status == TransferStatus.RUNNING }
+    val activeCount = transfers.count {
+        it.serverId == server.id && (it.status == TransferStatus.RUNNING || it.status == TransferStatus.QUEUED)
+    }
+    val speed = running.sumOf { it.speedBps }
+    val duration = formatDuration(now - stats.connectedAt)
+    val ping = stats.pingMs?.let { "$it ms" } ?: if (stats.refreshing) "..." else "—"
+    val path = stats.currentPath?.takeIf { it.isNotBlank() } ?: server.initialPath.ifBlank { "/" }
+    val security = (info.security ?: protocolSecurity(server.protocol)).substringBefore(" (")
+
+    SectionCard(padding = 16) {
+        SectionTitle(
+            title = "سرور متصل",
+            trailing = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    LiveStatusPill("آنلاین")
+                    IconButton(
+                        onClick = onRefresh,
+                        enabled = !stats.refreshing,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = "به‌روزرسانی آمار",
+                            tint = Teal,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TintedIconBox(
+                icon = protocolIcon(server.protocol),
+                tint = accent,
+                background = accent.copy(alpha = 0.11f),
+                size = 46,
+                iconSize = 24
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${server.host}:${server.port}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(5.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ProtocolBadge(server.protocol)
+                    if (server.username.isNotBlank()) {
+                        Text(
+                            text = server.username,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricTile(
+                label = "مدت اتصال",
+                value = duration,
+                icon = Icons.Rounded.Schedule,
+                modifier = Modifier.weight(1f),
+                accent = accent
+            )
+            MetricTile(
+                label = "پینگ",
+                value = ping,
+                icon = Icons.Rounded.Speed,
+                modifier = Modifier.weight(1f),
+                accent = accent
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricTile(
+                label = "مسیر جاری",
+                value = path,
+                icon = Icons.Rounded.FolderOpen,
+                modifier = Modifier.weight(1.25f),
+                accent = accent
+            )
+            MetricTile(
+                label = "نوع اتصال",
+                value = security,
+                icon = Icons.Rounded.Shield,
+                modifier = Modifier.weight(1f),
+                accent = accent
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricTile(
+                label = "سرعت انتقال",
+                value = if (speed > 0L) Format.speed(speed) else "بدون انتقال",
+                icon = Icons.Rounded.Bolt,
+                modifier = Modifier.weight(1f),
+                accent = accent
+            )
+            MetricTile(
+                label = "انتقال فعال",
+                value = activeCount.toString(),
+                icon = Icons.Rounded.SwapVert,
+                modifier = Modifier.weight(1f),
+                accent = accent
+            )
+        }
+
+        val software = info.software
+        val operatingSystem = info.operatingSystem
+        if (!software.isNullOrBlank() || !operatingSystem.isNullOrBlank() || info.features.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+            Spacer(Modifier.height(6.dp))
+            if (!software.isNullOrBlank()) InfoRow("نرم‌افزار سرور", software)
+            if (!operatingSystem.isNullOrBlank()) InfoRow("سیستم سرور", operatingSystem)
+            if (info.features.isNotEmpty()) FeatureChips(info.features)
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GradientButton(
+                text = "مدیریت فایل‌ها",
+                onClick = onOpen,
+                modifier = Modifier.weight(1.3f),
+                icon = Icons.Rounded.FolderOpen,
+                height = 44
+            )
+            SoftButton(
+                text = "قطع اتصال",
+                onClick = onDisconnect,
+                modifier = Modifier.weight(1f),
+                icon = Icons.Rounded.LinkOff,
+                height = 44
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveStatusPill(text: String) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = Color(0xFFE3F7EE)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF0E9F6E))
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = text,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF0B7A55)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeatureChips(features: List<String>) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        features.forEach { feature ->
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f)
+            ) {
+                Text(
+                    text = feature,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+// ---------- Quick connect (collapsible) ----------
+
 @Composable
 private fun QuickConnectCard(
     externalBusy: Boolean = false,
@@ -254,6 +677,7 @@ private fun QuickConnectCard(
     onConnect: (ServerConfig, (Long) -> Unit) -> Unit,
     onConnected: (Long) -> Unit
 ) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var host by rememberSaveable { mutableStateOf("") }
     var port by rememberSaveable { mutableStateOf("21") }
     var protocol by rememberSaveable { mutableStateOf(ProtocolType.FTP) }
@@ -276,111 +700,272 @@ private fun QuickConnectCard(
         passive = true
     )
 
-    SectionCard {
-        SectionTitle("اتصال سریع")
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AppTextField(
-                value = host,
-                onValueChange = { host = it },
-                label = "آدرس سرور (Host)",
-                modifier = Modifier.weight(1.6f)
-            )
-            AppTextField(
-                value = port,
-                onValueChange = { value -> port = value.filter { it.isDigit() }.take(5) },
-                label = "پورت",
-                modifier = Modifier.weight(0.8f),
-                keyboardType = KeyboardType.Number
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.horizontalScroll(rememberScrollState())
-        ) {
-            ProtocolType.values().forEach { item ->
-                FilterChip(
-                    selected = protocol == item,
-                    onClick = {
-                        protocol = item
-                        port = item.defaultPort.toString()
-                        testState = null
-                    },
-                    label = { Text(item.label) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f))
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TintedIconBox(
+                    icon = Icons.Rounded.CloudUpload,
+                    tint = Teal,
+                    background = TealSoft.copy(alpha = 0.75f),
+                    size = 40,
+                    iconSize = 21
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "اتصال سریع",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "FTP • FTPS • SFTP • WebDAV",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "بستن اتصال سریع" else "باز کردن اتصال سریع",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AppTextField(
-                value = username,
-                onValueChange = { username = it },
-                label = "نام کاربری",
-                modifier = Modifier.weight(1f)
-            )
-            AppTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = "رمز عبور",
-                modifier = Modifier.weight(1f),
-                isPassword = true,
-                passwordVisible = passwordVisible,
-                trailingIcon = {
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                        Icon(
-                            if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                            contentDescription = "نمایش رمز"
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
+                ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppTextField(
+                            value = host,
+                            onValueChange = { host = it },
+                            label = "آدرس سرور (Host)",
+                            modifier = Modifier.weight(1.6f)
+                        )
+                        AppTextField(
+                            value = port,
+                            onValueChange = { value -> port = value.filter { it.isDigit() }.take(5) },
+                            label = "پورت",
+                            modifier = Modifier.weight(0.7f),
+                            keyboardType = KeyboardType.Number
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    ) {
+                        ProtocolType.values().forEach { item ->
+                            ProtocolPill(
+                                label = item.label,
+                                selected = protocol == item,
+                                onClick = {
+                                    protocol = item
+                                    port = item.defaultPort.toString()
+                                    testState = null
+                                }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppTextField(
+                            value = username,
+                            onValueChange = { username = it },
+                            label = "نام کاربری",
+                            modifier = Modifier.weight(1f)
+                        )
+                        AppTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = "رمز عبور",
+                            modifier = Modifier.weight(1f),
+                            isPassword = true,
+                            passwordVisible = passwordVisible,
+                            trailingIcon = {
+                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                    Icon(
+                                        if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = "نمایش رمز",
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GradientButton(
+                            text = "اتصال",
+                            onClick = {
+                                testState = null
+                                onConnect(buildConfig(), onConnected)
+                            },
+                            modifier = Modifier.weight(1.25f),
+                            icon = Icons.Rounded.Bolt,
+                            enabled = host.isNotBlank() && !busyNow,
+                            height = 44
+                        )
+                        SoftButton(
+                            text = "تست اتصال",
+                            onClick = {
+                                if (host.isBlank()) return@SoftButton
+                                testState = TestState(testing = true)
+                                scope.launch {
+                                    val result = ConnectionManager.test(buildConfig())
+                                    testState = if (result.isSuccess) {
+                                        TestState(result = result.getOrNull() ?: "اتصال موفق بود ✓", ok = true)
+                                    } else {
+                                        TestState(
+                                            result = result.exceptionOrNull()?.message ?: "اتصال ناموفق بود",
+                                            ok = false
+                                        )
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            height = 44,
+                            enabled = host.isNotBlank() && !busyNow
+                        )
+                    }
+                    if (busyNow) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("در حال تست اتصال...", style = MaterialTheme.typography.bodySmall)
+                        }
+                    } else if (activeTest != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = activeTest.result ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (activeTest.ok) Color(0xFF0E9F6E) else MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GradientButton(
-                text = "اتصال",
-                onClick = {
-                    testState = null
-                    onConnect(buildConfig(), onConnected)
-                },
-                modifier = Modifier.weight(1.3f),
-                icon = Icons.Rounded.Bolt,
-                enabled = host.isNotBlank() && !busyNow,
-                height = 48
-            )
-            SoftButton(
-                text = "تست اتصال",
-                onClick = {
-                    if (host.isBlank()) return@SoftButton
-                    testState = TestState(testing = true)
-                    scope.launch {
-                        val result = ConnectionManager.test(buildConfig())
-                        testState = if (result.isSuccess) {
-                            TestState(result = result.getOrNull() ?: "اتصال موفق بود ✓", ok = true)
-                        } else {
-                            TestState(result = result.exceptionOrNull()?.message ?: "اتصال ناموفق بود", ok = false)
-                        }
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                height = 48,
-                enabled = host.isNotBlank() && !busyNow
-            )
-        }
-        if (busyNow) {
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
-                Text("در حال تست اتصال...", style = MaterialTheme.typography.bodySmall)
             }
-        } else if (activeTest != null) {
-            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun ProtocolPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(11.dp),
+        color = if (selected) TealSoft.copy(alpha = 0.9f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, if (selected) Teal.copy(alpha = 0.55f) else Color.Transparent),
+        contentColor = if (selected) TealDark else MaterialTheme.colorScheme.onSurfaceVariant
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+        )
+    }
+}
+
+// ---------- Server list ----------
+
+@Composable
+private fun GroupHeader(name: String, count: Int, collapsed: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 3.5.dp, height = 16.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Teal)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = name,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f))
+        ) {
             Text(
-                text = activeTest.result ?: "",
+                text = "$count سرور",
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            imageVector = if (collapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+            contentDescription = if (collapsed) "باز کردن گروه" else "بستن گروه",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun EmptyServersCard(onAddServer: () -> Unit) {
+    SectionCard(padding = 18) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_empty_servers),
+                contentDescription = null,
+                modifier = Modifier.height(150.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            Text("هنوز سروری اضافه نشده", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "از «اتصال سریع» بالا یا دکمه + گوشه صفحه، اولین سرور FTP / FTPS / SFTP / WebDAV خود را اضافه کنید.",
                 style = MaterialTheme.typography.bodySmall,
-                color = if (activeTest.ok) Color(0xFF0E9F6E) else MaterialTheme.colorScheme.error
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 10.dp)
+            )
+            Spacer(Modifier.height(14.dp))
+            GradientButton(
+                text = "افزودن سرور",
+                onClick = onAddServer,
+                modifier = Modifier.width(170.dp),
+                icon = Icons.Rounded.Add,
+                height = 44
             )
         }
     }
@@ -390,6 +975,7 @@ private fun QuickConnectCard(
 private fun ServerCard(
     server: ServerConfig,
     test: TestState?,
+    connected: Boolean,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -399,39 +985,33 @@ private fun ServerCard(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val name = server.name.ifBlank { server.host }
-    val accent = when (server.protocol) {
-        ProtocolType.FTP -> Color(0xFF2563EB)
-        ProtocolType.FTPS -> Color(0xFF7C3AED)
-        ProtocolType.SFTP -> Color(0xFF0E9F6E)
-        ProtocolType.WEBDAV -> Color(0xFF0891B2)
-    }
+    val accent = protocolAccent(server.protocol)
 
-    SectionCard {
+    SectionCard(padding = 14) {
         Row(verticalAlignment = Alignment.Top) {
             TintedIconBox(
-                icon = Icons.Rounded.Dns,
+                icon = protocolIcon(server.protocol),
                 tint = accent,
-                background = accent.copy(alpha = 0.12f),
-                size = 46
+                background = accent.copy(alpha = 0.11f),
+                size = 44,
+                iconSize = 22
             )
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
                         text = name,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                    IconButton(onClick = onToggleFavorite, modifier = Modifier.size(34.dp)) {
-                        Icon(
-                            imageVector = if (server.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                            contentDescription = "علاقه‌مندی",
-                            tint = if (server.favorite) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                    if (connected) LiveStatusPill("متصل")
                 }
                 Text(
                     text = "${server.host}:${server.port}",
@@ -457,61 +1037,92 @@ private fun ServerCard(
                     }
                 }
             }
-            Box {
-                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "گزینه‌ها")
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        imageVector = if (server.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = "علاقه‌مندی",
+                        tint = if (server.favorite) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("ویرایش سرور") },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onEdit()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("قطع اتصال") },
-                        leadingIcon = { Icon(Icons.Rounded.LinkOff, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onDisconnect()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("حذف", color = MaterialTheme.colorScheme.error) },
-                        leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                        onClick = {
-                            menuOpen = false
-                            onDelete()
-                        }
-                    )
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            Icons.Rounded.MoreVert,
+                            contentDescription = "گزینه‌ها",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("ویرایش سرور") },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                            onClick = {
+                                menuOpen = false
+                                onEdit()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("قطع اتصال") },
+                            leadingIcon = { Icon(Icons.Rounded.LinkOff, contentDescription = null) },
+                            onClick = {
+                                menuOpen = false
+                                onDisconnect()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("حذف", color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Rounded.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            onClick = {
+                                menuOpen = false
+                                onDelete()
+                            }
+                        )
+                    }
                 }
             }
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             GradientButton(
                 text = "مدیریت فایل‌ها",
                 onClick = onOpen,
-                modifier = Modifier.weight(1.3f),
-                icon = Icons.Rounded.FolderOpen,
-                height = 46
-            )
-            SoftButton(
-                text = "تست اتصال",
-                onClick = onTest,
                 modifier = Modifier.weight(1f),
+                icon = Icons.Rounded.FolderOpen,
+                height = 42
+            )
+            SoftIconButton(
                 icon = Icons.Rounded.Bolt,
-                height = 46,
-                enabled = test?.testing != true
+                contentDescription = "تست اتصال",
+                onClick = onTest,
+                loading = test?.testing == true,
+                background = MaterialTheme.colorScheme.surfaceVariant,
+                tint = Teal
+            )
+            SoftIconButton(
+                icon = Icons.Rounded.Edit,
+                contentDescription = "ویرایش سرور",
+                onClick = onEdit,
+                background = MaterialTheme.colorScheme.surfaceVariant,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         if (test != null) {
             Spacer(Modifier.height(8.dp))
             if (test.testing) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
                     Text("در حال تست اتصال...", style = MaterialTheme.typography.bodySmall)
                 }
@@ -524,5 +1135,40 @@ private fun ServerCard(
                 )
             }
         }
+    }
+}
+
+// ---------- Helpers ----------
+
+private fun protocolAccent(protocol: ProtocolType): Color = when (protocol) {
+    ProtocolType.FTP -> Color(0xFF2563EB)
+    ProtocolType.FTPS -> Color(0xFF7C3AED)
+    ProtocolType.SFTP -> Color(0xFF0E9F6E)
+    ProtocolType.WEBDAV -> Color(0xFF0891B2)
+}
+
+private fun protocolIcon(protocol: ProtocolType): ImageVector = when (protocol) {
+    ProtocolType.FTP -> Icons.Rounded.Cloud
+    ProtocolType.FTPS -> Icons.Rounded.Lock
+    ProtocolType.SFTP -> Icons.Rounded.Terminal
+    ProtocolType.WEBDAV -> Icons.Rounded.Public
+}
+
+private fun protocolSecurity(protocol: ProtocolType): String = when (protocol) {
+    ProtocolType.FTP -> "FTP"
+    ProtocolType.FTPS -> "FTPS (TLS)"
+    ProtocolType.SFTP -> "SSH / SFTP"
+    ProtocolType.WEBDAV -> "WebDAV"
+}
+
+private fun formatDuration(millis: Long): String {
+    val total = (millis / 1000L).coerceAtLeast(0L)
+    val hours = total / 3600
+    val minutes = (total % 3600) / 60
+    val seconds = total % 60
+    return when {
+        hours > 0 -> "${hours}س ${minutes}د"
+        minutes > 0 -> "${minutes}د ${seconds}ث"
+        else -> "${seconds}ث"
     }
 }

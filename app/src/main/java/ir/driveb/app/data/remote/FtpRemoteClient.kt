@@ -13,6 +13,7 @@ import org.apache.commons.net.ftp.FTPFile
 import org.apache.commons.net.ftp.FTPFileFilter
 import org.apache.commons.net.ftp.FTPReply
 import org.apache.commons.net.ftp.FTPSClient
+import java.io.BufferedOutputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -22,6 +23,10 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
 
     private val mutex = Mutex()
     private var client: FTPClient? = null
+    /** Server's welcome line (usually contains the FTP server software name). */
+    private var greeting: String? = null
+    /** Directories already created/verified on this connection, avoids an extra LIST per upload. */
+    private val knownDirs = HashSet<String>()
 
     private fun isTls(): Boolean = config.protocol == ProtocolType.FTPS
 
@@ -45,6 +50,9 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
         ftp.defaultTimeout = 15000
         ftp.controlEncoding = "UTF-8"
         ftp.connect(config.host, config.port)
+        greeting = runCatching {
+            ftp.replyStrings?.joinToString(" ")?.trim()?.removePrefix("220")?.trim()
+        }.getOrNull()?.takeIf { it.isNotBlank() }
         if (!FTPReply.isPositiveCompletion(ftp.replyCode)) {
             val code = ftp.replyCode
             runCatching { ftp.disconnect() }
@@ -63,7 +71,12 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
             // Do not fail hard if server does not support PBSZ/PROT in implicit mode.
         }
         ftp.setFileType(FTP.BINARY_FILE_TYPE)
-        ftp.setDataTimeout(30000)
+        ftp.setDataTimeout(60000)
+        // Larger TCP buffers + keep-alive give noticeably higher throughput on long transfers.
+        runCatching { ftp.setSendDataSocketBufferSize(512 * 1024) }
+        runCatching { ftp.setReceiveDataSocketBufferSize(512 * 1024) }
+        runCatching { ftp.setControlKeepAliveTimeout(java.time.Duration.ofSeconds(20)) }
+        knownDirs.clear()
         if (config.passive) ftp.enterLocalPassiveMode() else ftp.enterLocalActiveMode()
         val startPath = config.initialPath.ifBlank { "/" }
         runCatching { ftp.changeWorkingDirectory(startPath) }
@@ -73,6 +86,7 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
     private fun disconnectInternal() {
         val ftp = client
         client = null
+        greeting = null
         if (ftp != null) {
             runCatching { if (ftp.isConnected) { ftp.logout() } }
             runCatching { if (ftp.isConnected) ftp.disconnect() }
@@ -214,7 +228,8 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
         ensureParentDirs(ftp, RemotePaths.parent(path))
         val output = ftp.storeFileStream(path)
             ?: throw IllegalStateException("آپلود ناموفق بود (کد ${ftp.replyCode})")
-        output.use { copyWithProgress(input, it, onProgress) }
+        // Buffer in large chunks so fewer small writes hit the socket.
+        BufferedOutputStream(output, COPY_BUFFER_SIZE).use { copyWithProgress(input, it, onProgress) }
         val done = runCatching { ftp.completePendingCommand() }.getOrDefault(false)
         if (!done) {
             throw IllegalStateException("آپلود کامل نشد (کد ${ftp.replyCode})")
@@ -227,16 +242,41 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
         var current = ""
         for (part in parts) {
             current = "$current/$part"
-            runCatching {
-                val exists = ftp.listFiles(current, FTPFileFilter { it.name == part })?.isNotEmpty() == true
-                if (!exists) ftp.makeDirectory(current)
-            }
+            if (current in knownDirs) continue
+            // MKD directly: servers answer 550 when the folder already exists, which is fine.
+            // This avoids one LIST round-trip per path segment on every upload.
+            runCatching { ftp.makeDirectory(current) }
+            knownDirs.add(current)
         }
     }
 
     override suspend fun currentDir(): String = locked {
         val ftp = requireClient()
         runCatching { ftp.printWorkingDirectory() }.getOrNull()?.takeIf { it.isNotBlank() } ?: "/"
+    }
+
+    override suspend fun serverInfo(): ServerInfo = locked {
+        val ftp = requireClient()
+        val syst = runCatching {
+            if (FTPReply.isPositiveCompletion(ftp.sendCommand("SYST"))) {
+                ftp.replyString.trim().removePrefix("215").trim().takeIf { it.isNotBlank() }
+            } else null
+        }.getOrNull()
+        val features = runCatching {
+            val enumeration = ftp.features() ?: return@runCatching emptyList<String>()
+            java.util.Collections.list(enumeration)
+                .map { it.trim().substringBefore(' ') }
+                .filter { it.isNotBlank() }
+                .distinct()
+        }.getOrNull().orEmpty()
+        ServerInfo(
+            software = greeting,
+            operatingSystem = syst,
+            security = if (isTls()) {
+                if (config.implicitTls) "FTPS (Implicit TLS)" else "FTPS (TLS)"
+            } else "FTP (بدون رمزنگاری)",
+            features = features.take(6)
+        )
     }
 
     override suspend fun readText(path: String, maxBytes: Int): String = locked {
@@ -271,8 +311,10 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
     }
 
     companion object {
+        const val COPY_BUFFER_SIZE = 256 * 1024
+
         fun copyWithProgress(input: InputStream, output: OutputStream, onProgress: (Long) -> Unit): Long {
-            val buffer = ByteArray(64 * 1024)
+            val buffer = ByteArray(COPY_BUFFER_SIZE)
             var total = 0L
             while (true) {
                 val read = input.read(buffer)

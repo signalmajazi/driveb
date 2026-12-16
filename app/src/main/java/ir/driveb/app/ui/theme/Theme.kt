@@ -15,15 +15,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val Teal = Color(0xFF0EA5A5)
-val TealDark = Color(0xFF0B8A8A)
-val Blue = Color(0xFF2563EB)
-val TealSoft = Color(0xFFD7F5F2)
+val Teal = Color(0xFF12A594)
+val TealDark = Color(0xFF0C8A7C)
+val Blue = Color(0xFF2176E0)
+val TealSoft = Color(0xFFDDF4F0)
 val TealSoftDark = Color(0xFF10393B)
+val MintCard = Color(0xFFF4F8FC)
 
-val BrandGradient = Brush.linearGradient(listOf(Color(0xFF0EA5A5), Color(0xFF2563EB)))
+val BrandGradient = Brush.linearGradient(listOf(Color(0xFF16A79B), Color(0xFF2176E0)))
 val HeaderGradientLight = Brush.verticalGradient(
-    listOf(Color(0xFFDFF6F4), Color(0xFFEAF1FB), Color(0xFFF4F7FB))
+    listOf(Color(0xFFE4F3F4), Color(0xFFECF2FB), Color(0xFFF4F7FC))
 )
 val HeaderGradientDark = Brush.verticalGradient(
     listOf(Color(0xFF0F2A2E), Color(0xFF101D30), Color(0xFF0B1220))
@@ -39,14 +40,14 @@ private val LightColors = lightColorScheme(
     secondaryContainer = Color(0xFFDCE7FF),
     onSecondaryContainer = Color(0xFF12306B),
     tertiary = Color(0xFF7C3AED),
-    background = Color(0xFFF4F7FB),
-    onBackground = Color(0xFF0F2138),
+    background = Color(0xFFF0F4FA),
+    onBackground = Color(0xFF122033),
     surface = Color.White,
-    onSurface = Color(0xFF0F2138),
-    surfaceVariant = Color(0xFFEDF3F9),
-    onSurfaceVariant = Color(0xFF51617A),
-    outline = Color(0xFFBFD0E0),
-    outlineVariant = Color(0xFFDDE7F1),
+    onSurface = Color(0xFF122033),
+    surfaceVariant = Color(0xFFF1F5FA),
+    onSurfaceVariant = Color(0xFF5B6B82),
+    outline = Color(0xFFC8D6E5),
+    outlineVariant = Color(0xFFE3EAF2),
     error = Color(0xFFDC2626),
     onError = Color.White,
     errorContainer = Color(0xFFFEE2E2),

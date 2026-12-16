@@ -27,6 +27,7 @@ class SftpRemoteClient(
     private var session: Session? = null
     private var channel: ChannelSftp? = null
     private var keyFile: File? = null
+    private val knownDirs = HashSet<String>()
 
     override fun isConnected(): Boolean =
         session?.isConnected == true && channel?.isConnected == true
@@ -69,6 +70,7 @@ class SftpRemoteClient(
         newChannel.connect(15000)
         val startPath = config.initialPath.ifBlank { "/" }
         runCatching { newChannel.cd(startPath) }
+        knownDirs.clear()
         session = newSession
         channel = newChannel
     }
@@ -214,7 +216,10 @@ class SftpRemoteClient(
 
             override fun end() {}
         }
-        ch.put(input, path, monitor, ChannelSftp.OVERWRITE)
+        // A large buffered wrapper keeps JSch's internal reads fed with fewer syscalls.
+        java.io.BufferedInputStream(input, FtpRemoteClient.COPY_BUFFER_SIZE).use { buffered ->
+            ch.put(buffered, path, monitor, ChannelSftp.OVERWRITE)
+        }
     }
 
     private fun ensureParentDirs(ch: ChannelSftp, dir: String) {
@@ -224,18 +229,31 @@ class SftpRemoteClient(
         for (part in parts) {
             if (part.isEmpty()) continue
             current = "$current/$part"
+            if (current in knownDirs) continue
             val exists = try {
                 ch.stat(current).isDir
             } catch (e: Exception) {
                 false
             }
             if (!exists) runCatching { ch.mkdir(current) }
+            knownDirs.add(current)
         }
     }
 
     override suspend fun currentDir(): String = locked {
         val ch = requireChannel()
         ch.pwd()
+    }
+
+    override suspend fun serverInfo(): ServerInfo = locked {
+        val version = runCatching { session?.serverVersion }.getOrNull()
+            ?.removePrefix("SSH-2.0-")?.removePrefix("SSH-1.99-")?.trim()
+            ?.takeIf { it.isNotBlank() }
+        ServerInfo(
+            software = version,
+            security = "SSH / SFTP",
+            features = listOf("رمزنگاری کامل کانال", "SFTP")
+        )
     }
 
     override suspend fun readText(path: String, maxBytes: Int): String = locked {

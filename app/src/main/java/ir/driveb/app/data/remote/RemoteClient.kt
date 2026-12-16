@@ -39,6 +39,14 @@ object RemotePaths {
 
 class ResumeNotSupportedException : Exception("ادامه دانلود پشتیبانی نمی‌شود")
 
+/** Extra details reported by the remote server, shown in the connected-server stats card. */
+data class ServerInfo(
+    val software: String? = null,
+    val operatingSystem: String? = null,
+    val security: String? = null,
+    val features: List<String> = emptyList()
+)
+
 interface RemoteClient {
     fun isConnected(): Boolean
     suspend fun connect()
@@ -63,6 +71,8 @@ interface RemoteClient {
     ): Long = throw ResumeNotSupportedException()
     suspend fun upload(path: String, input: InputStream, size: Long, onProgress: (Long) -> Unit)
     suspend fun currentDir(): String
+    /** Software / OS / security details of the connected server (best effort). */
+    suspend fun serverInfo(): ServerInfo = ServerInfo()
     suspend fun readText(path: String, maxBytes: Int = 512 * 1024): String
     suspend fun writeText(path: String, text: String)
 }

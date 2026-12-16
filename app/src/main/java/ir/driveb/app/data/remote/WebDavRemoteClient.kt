@@ -327,6 +327,30 @@ class WebDavRemoteClient(private val config: ServerConfig) : RemoteClient {
 
     override suspend fun currentDir(): String = config.initialPath.ifBlank { "/" }
 
+    override suspend fun serverInfo(): ServerInfo = locked {
+        requireConnected()
+        val headers = runCatching {
+            val conn = open("OPTIONS", config.initialPath.ifBlank { "/" })
+            try {
+                conn.requestMethod = "OPTIONS"
+                conn.connect()
+                val server = conn.getHeaderField("Server")?.trim()?.takeIf { it.isNotBlank() }
+                val dav = conn.getHeaderField("DAV")?.trim()?.takeIf { it.isNotBlank() }
+                server to dav
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+        ServerInfo(
+            software = headers?.first,
+            security = if (scheme == "https") "HTTPS / WebDAV" else "HTTP / WebDAV",
+            features = buildList {
+                if (headers?.second != null) add("DAV: ${headers.second}")
+                add(if (scheme == "https") "TLS" else "بدون رمزنگاری")
+            }
+        )
+    }
+
     override suspend fun readText(path: String, maxBytes: Int): String = locked {
         requireConnected()
         val conn = open("GET", path)

@@ -5,7 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ir.driveb.app.App
 import ir.driveb.app.data.remote.ConnectionManager
+import ir.driveb.app.data.remote.ConnectionStats
 import ir.driveb.app.model.ServerConfig
+import ir.driveb.app.transfer.TransferTask
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +34,17 @@ class ServersViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _quickConnect = MutableStateFlow(TestState())
     val quickConnect: StateFlow<TestState> = _quickConnect.asStateFlow()
+
+    /** Live stats for every server that currently has an open connection. */
+    val connections: StateFlow<Map<Long, ConnectionStats>> = ConnectionManager.stats
+
+    /** Transfer queue, used to show live upload/download speed on the connected server card. */
+    val transfers: StateFlow<List<TransferTask>> = appRef.transferManager.tasks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun refreshStats(serverId: Long) {
+        ConnectionManager.refreshStats(serverId)
+    }
 
     fun testConnection(server: ServerConfig) {
         _tests.update { it + (server.id to TestState(testing = true)) }
