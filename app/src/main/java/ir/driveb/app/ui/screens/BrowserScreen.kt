@@ -1138,9 +1138,8 @@ private fun FileRow(
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textDirection = TextDirection.Ltr,
                     textAlign = TextAlign.Start,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1399,9 +1398,8 @@ private fun FileTile(
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textDirection = TextDirection.Ltr,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1531,9 +1529,8 @@ private fun LinkDialog(
                             SelectionContainer {
                                 Text(
                                     text = url,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                                     fontFamily = FontFamily.Monospace,
-                                    textDirection = TextDirection.Ltr,
                                     textAlign = TextAlign.Start,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -1692,9 +1689,8 @@ private fun PropertiesDialog(
                             SelectionContainer {
                                 Text(
                                     hash,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                                     fontFamily = FontFamily.Monospace,
-                                    textDirection = TextDirection.Ltr,
                                     textAlign = TextAlign.Start,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -1730,8 +1726,9 @@ private fun PropertyRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 value,
-                style = MaterialTheme.typography.bodySmall,
-                textDirection = if (ltr) TextDirection.Ltr else TextDirection.Unspecified,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    textDirection = if (ltr) TextDirection.Ltr else TextDirection.Unspecified
+                ),
                 textAlign = TextAlign.Start,
                 modifier = Modifier.weight(1f)
             )

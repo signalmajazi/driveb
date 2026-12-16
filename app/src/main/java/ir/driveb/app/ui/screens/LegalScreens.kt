@@ -167,8 +167,7 @@ fun SupportScreen(
                 SelectionContainer {
                     Text(
                         text = "mihanp20@gmail.com",
-                        style = MaterialTheme.typography.titleMedium,
-                        textDirection = TextDirection.Ltr,
+                        style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()

@@ -304,7 +304,7 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
         }.getOrNull()
     }
 
-    private fun parseDfReply(lines: Array<String>): Pair<Long, Long>? {
+    private fun parseDfReply(lines: Array<out String>): Pair<Long, Long>? {
         var blocks: Long? = null
         var avail: Long? = null
         var unit = 1024L
