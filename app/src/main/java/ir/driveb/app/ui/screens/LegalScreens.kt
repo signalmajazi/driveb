@@ -1,0 +1,203 @@
+package ir.driveb.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import ir.driveb.app.BuildConfig
+import ir.driveb.app.ui.components.SectionCard
+import ir.driveb.app.ui.components.SectionTitle
+import ir.driveb.app.ui.components.TintedIconBox
+
+@Composable
+private fun LegalPage(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onBack: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Rounded.ArrowBack, contentDescription = "بازگشت")
+            }
+            TintedIconBox(icon = icon, size = 44, iconSize = 24)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+private fun Paragraph(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+fun PrivacyScreen(onBack: () -> Unit) {
+    LegalPage(
+        title = "حریم خصوصی",
+        subtitle = "سیاست حفظ حریم خصوصی DriveB",
+        icon = Icons.Rounded.PrivacyTip,
+        onBack = onBack
+    ) {
+        SectionCard {
+            SectionTitle("خلاصه")
+            Spacer(Modifier.height(8.dp))
+            Paragraph(
+                "DriveB یک برنامه مدیریت فایل و سرور است که روی دستگاه شما کار می‌کند. " +
+                    "این برنامه هیچ حساب کاربری ندارد، هیچ اطلاعاتی را به سرورهای ما یا شخص سوم ارسال نمی‌کند " +
+                    "و هیچ ابزار تحلیلی، تبلیغات یا ردیاب رفتاری در آن وجود ندارد."
+            )
+        }
+        SectionCard {
+            SectionTitle("اطلاعاتی که ذخیره می‌شود")
+            Spacer(Modifier.height(8.dp))
+            Paragraph(
+                "• اطلاعات سرورها (نام، آدرس، نام کاربری و رمز) فقط روی همین دستگاه و در فضای خصوصی برنامه ذخیره می‌شود.\n" +
+                    "• رمز ورود برنامه به‌صورت هش و در گاوصندوق امن با رمزنگاری AES-256-GCM ذخیره می‌شود و کلید آن از دستگاه خارج نمی‌شود.\n" +
+                    "• فایل‌های دانلودشده، موقت‌ها و گاوصندوق فقط روی حافظه همین دستگاه قرار دارند.\n" +
+                    "• هیچ داده‌ای روی سرورهای ما جمع‌آوری یا نگهداری نمی‌شود."
+            )
+        }
+        SectionCard {
+            SectionTitle("اتصال به سرورها و لینک‌ها")
+            Spacer(Modifier.height(8.dp))
+            Paragraph(
+                "وقتی سرور یا لینک مستقیمی را اضافه می‌کنید، برنامه فقط برای انجام همان درخواست (مرور فایل، آپلود، دانلود یا آپلود از لینک) " +
+                    "به آن آدرس متصل می‌شود. اتصال‌های FTP/FTPS/SFTP/WebDAV مستقیماً بین دستگاه شما و سرور انتخابی‌تان برقرار می‌شود " +
+                    "و از هیچ سرور واسطی عبور نمی‌کند."
+            )
+        }
+        SectionCard {
+            SectionTitle("مجوزهای برنامه")
+            Spacer(Modifier.height(8.dp))
+            Paragraph(
+                "• اینترنت: برای اتصال به سرور و دریافت لینک‌های مستقیم.\n" +
+                    "• وضعیت شبکه: برای تشخیص اتصال Wi-Fi در حالت «فقط Wi-Fi».\n" +
+                    "• اعلان‌ها: برای نمایش پیشرفت انتقال و اعلان پایان آپلود/دانلود.\n" +
+                    "• اثر انگشت (اختیاری): فقط برای باز کردن قفل برنامه؛ اطلاعات اثر انگشت در برنامه ذخیره نمی‌شود.\n" +
+                    "• نگه داشتن صفحه روشن (اختیاری): فقط در صورت فعال بودن گزینه مربوطه."
+            )
+        }
+        SectionCard {
+            SectionTitle("کنترل و حذف داده‌ها")
+            Spacer(Modifier.height(8.dp))
+            Paragraph(
+                "شما در هر زمان می‌توانید سرورها را حذف کنید، پاک‌سازی حافظه موقت را از تنظیمات اجرا کنید " +
+                    "یا با حذف برنامه از دستگاه، تمام داده‌های ذخیره‌شده روی گوشی پاک می‌شود. " +
+                    "هیچ داده‌ای برای حذف از سمت ما وجود ندارد چون چیزی جمع‌آوری نمی‌شود."
+            )
+        }
+        SectionCard {
+            SectionTitle("تغییرات سیاست")
+            Spacer(Modifier.height(8.dp))
+            Paragraph(
+                "در صورت اضافه شدن قابلیتی که نیاز به تغییر این سیاست داشته باشد، نسخه جدید سیاست همراه " +
+                    "به‌روزرسانی برنامه داخل همین صفحه منتشر می‌شود. نسخه فعلی: ${BuildConfig.VERSION_NAME}"
+            )
+        }
+    }
+}
+
+@Composable
+fun AboutScreen(onBack: () -> Unit) {
+    LegalPage(
+        title = "درباره DriveB",
+        subtitle = "نسخه ${BuildConfig.VERSION_NAME}",
+        icon = Icons.Rounded.Info,
+        onBack = onBack
+    ) {
+        SectionCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TintedIconBox(icon = Icons.Rounded.Info, size = 46, iconSize = 24)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("DriveB", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "مدیریت حرفه‌ای سرورهای FTP، FTPS، SFTP و WebDAV",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Paragraph(
+                "DriveB یک مدیر فایل کامل برای گوشی اندروید است که به‌جای نیاز به کامیپوتر، " +
+                    "مدیریت سرور و فایل‌های آن‌ها را همه‌جا در دسترس شما قرار می‌دهد."
+            )
+        }
+        SectionCard {
+            SectionTitle("قابلیت‌های کلیدی")
+            Spacer(Modifier.height(8.dp))
+            Paragraph(
+                "• پشتیبانی از FTP، FTPS، SFTP و WebDAV با چند سرور هم‌زمان و نظارت زنده\n" +
+                    "• مرورگر دوطرفه گوشی و سرور با انتخاب گروهی، جستجوی عمیق و نشانک‌ها\n" +
+                    "• آپلود مستقیم از لینک (URL) بدون ذخیره روی گوشی\n" +
+                    "• انتقال‌های پس‌زمینه با صف، سرعت، ادامه دانلود، محدودیت سرعت و فقط Wi-Fi\n" +
+                    "• آپلود موازی سریع و پشتیبانی از فایل‌های حجیم\n" +
+                    "• ویرایشگر متن، پخش‌کننده رسانه، مدیریت ZIP و تغییر مجوز فایل (chmod)\n" +
+                    "• گاوصندوق امن با رمزنگاری AES-256-GCM، قفل رمز ۴ رقمی و اثر انگشت\n" +
+                    "• تم روشن/تیره/سیستم و رنگ‌های اصلی قابل انتخاب\n" +
+                    "• پشتیبان‌گیری و بازیابی سرورها، محاسبه هش فایل و کپی لینک عمومی"
+            )
+        }
+        SectionCard {
+            SectionTitle("اطلاعات برنامه")
+            Spacer(Modifier.height(8.dp))
+            Paragraph(
+                "نام برنامه: DriveB\n" +
+                    "نسخه: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n" +
+                    "سازنده: تیم DriveB\n" +
+                    "راه‌های ارتباطی: از طریق صفحه برنامه در مایکت و بازار"
+            )
+        }
+        SectionCard {
+            SectionTitle("قدردانی")
+            Spacer(Modifier.height(8.dp))
+            Paragraph(
+                "این برنامه با استفاده از Jetpack Compose و کتابخانه‌های متن‌باز ساخته شده است. " +
+                    "از همه کاربرانی که با پیشنهادها و گزارش خطاها در بهبود DriveB کمک می‌کنند سپاسگزاریم."
+            )
+        }
+    }
+}

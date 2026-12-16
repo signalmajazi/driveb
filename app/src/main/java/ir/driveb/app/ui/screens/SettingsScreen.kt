@@ -3,8 +3,10 @@ package ir.driveb.app.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,8 +15,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,6 +32,11 @@ import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -58,6 +67,7 @@ import ir.driveb.app.ui.components.SectionTitle
 import ir.driveb.app.ui.components.SoftButton
 import ir.driveb.app.ui.components.SwitchRow
 import ir.driveb.app.ui.components.TintedIconBox
+import ir.driveb.app.ui.theme.AccentPalettes
 import ir.driveb.app.util.LocalStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -81,6 +91,8 @@ fun SettingsScreen() {
 
     var pinDialog by remember { mutableStateOf(false) }
     var showVault by remember { mutableStateOf(false) }
+    var showPrivacy by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val json = remember { Json { ignoreUnknownKeys = true; encodeDefaults = true } }
 
@@ -126,6 +138,14 @@ fun SettingsScreen() {
 
     if (showVault) {
         VaultScreen(onBack = { showVault = false })
+        return
+    }
+    if (showPrivacy) {
+        PrivacyScreen(onBack = { showPrivacy = false })
+        return
+    }
+    if (showAbout) {
+        AboutScreen(onBack = { showAbout = false })
         return
     }
 
@@ -185,6 +205,28 @@ fun SettingsScreen() {
                         leadingIcon = if (value == "dark") {
                             { Icon(Icons.Rounded.DarkMode, contentDescription = null) }
                         } else null
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "رنگ اصلی",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AccentPalettes.forEach { palette ->
+                    FilterChip(
+                        selected = settings.accent == palette.key,
+                        onClick = { update { it.copy(accent = palette.key) } },
+                        label = { Text(palette.label) },
+                        leadingIcon = {
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .background(palette.primary, RoundedCornerShape(50))
+                            )
+                        }
                     )
                 }
             }
@@ -260,8 +302,21 @@ fun SettingsScreen() {
         }
 
         SectionCard {
-            SectionTitle("سرعت انتقال")
+            SectionTitle("انتقال فایل")
             Spacer(Modifier.height(6.dp))
+            SwitchRow(
+                title = "فقط با Wi-Fi",
+                subtitle = "انتقال فایل‌ها فقط وقتی به Wi-Fi یا شبکه بدون مصرف داده وصل هستید انجام شود",
+                checked = settings.wifiOnly,
+                onCheckedChange = { enabled -> update { it.copy(wifiOnly = enabled) } }
+            )
+            SwitchRow(
+                title = "اعلان پایان انتقال",
+                subtitle = "نمایش اعلان هنگام کامل شدن آپلود یا دانلود",
+                checked = settings.notifyOnComplete,
+                onCheckedChange = { enabled -> update { it.copy(notifyOnComplete = enabled) } }
+            )
+            Spacer(Modifier.height(10.dp))
             Text(
                 "محدود کردن سرعت آپلود و دانلود برای جلوگیری از مصرف زیاد اینترنت",
                 style = MaterialTheme.typography.bodySmall,
@@ -347,21 +402,55 @@ fun SettingsScreen() {
             Spacer(Modifier.height(6.dp))
             InfoRow("حجم فایل‌های ذخیره‌شده", ir.driveb.app.util.Format.size(usedBytes) + " • " + (downloadDir.listFiles()?.size ?: 0) + " مورد")
             InfoRow("نسخه برنامه", BuildConfig.VERSION_NAME)
-            InfoRow("شناسه بسته", BuildConfig.APPLICATION_ID)
+            Spacer(Modifier.height(10.dp))
+            SoftButton(
+                text = "پاک‌سازی فایل‌های موقت",
+                onClick = {
+                    scope.launch {
+                        val freed = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val dir = LocalStorage.tempDir(context)
+                                var sum = 0L
+                                dir.walkBottomUp().forEach { f ->
+                                    if (f != dir && f.isFile) {
+                                        sum += f.length()
+                                        f.delete()
+                                    }
+                                }
+                                sum
+                            }.getOrDefault(0L)
+                        }
+                        message = "حافظه موقت پاک شد (${ir.driveb.app.util.Format.size(freed)} آزاد شد)"
+                    }
+                },
+                icon = Icons.Rounded.DeleteSweep,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        SectionCard {
+            SectionTitle("درباره و حریم خصوصی")
             Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Rounded.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 6.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SoftButton(
+                    text = "سیاست حریم خصوصی",
+                    onClick = { showPrivacy = true },
+                    icon = Icons.Rounded.PrivacyTip,
+                    modifier = Modifier.weight(1f)
                 )
-                Text(
-                    "DriveB — مدیریت سرورهای FTP، FTPS، SFTP و WebDAV با مرورگر دوطرفه، انتقال‌های پس‌زمینه و قفل امن.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                SoftButton(
+                    text = "درباره برنامه",
+                    onClick = { showAbout = true },
+                    icon = Icons.Rounded.Info,
+                    modifier = Modifier.weight(1f)
                 )
             }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "DriveB — مدیریت سرورهای FTP، FTPS، SFTP و WebDAV با مرورگر دوطرفه، انتقال‌های پس‌زمینه و قفل امن.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 
