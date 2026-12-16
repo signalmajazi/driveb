@@ -25,17 +25,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Inspect Android SDK
-        run: |
-          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
-          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-unset}"
-          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "SDK_DIR=$SDK_DIR"
-          ls "$SDK_DIR" || true
-          ls "$SDK_DIR/platforms" || true
-          ls "$SDK_DIR/build-tools" || true
-          ls "$SDK_DIR/cmdline-tools" || true
-
       - name: Install Android platform 35 if missing
         run: |
           set -e
@@ -74,12 +63,6 @@ jobs:
           cp app/build/outputs/bundle/release/app-release.aab dist/DriveB.aab
           ls -la dist
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: DriveB-APK
-          path: dist/DriveB.apk
-
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -91,15 +74,3 @@ jobs:
             --title "DriveB 1.4.1 (build ${GITHUB_RUN_NUMBER})" \
             --notes "فایل APK امضاشده و AAB نسخه DriveB 1.4.1 — build ${GITHUB_RUN_NUMBER} — versionCode $((1000 + GITHUB_RUN_NUMBER))" \
             --latest
-
-      - name: Save build log on failure
-        if: failure()
-        run: |
-          touch build.log
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout --orphan ci-log
-          git rm -rf --cached . > /dev/null 2>&1 || true
-          git add -f build.log
-          git commit -m "CI build log run ${GITHUB_RUN_NUMBER}" || true
-          git push -f origin ci-log
