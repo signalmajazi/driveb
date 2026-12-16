@@ -30,7 +30,15 @@ data class AppSettings(
     /** Only run transfers while connected to an unmetered (Wi-Fi) network. */
     val wifiOnly: Boolean = false,
     /** Show a notification when a transfer finishes. */
-    val notifyOnComplete: Boolean = true
+    val notifyOnComplete: Boolean = true,
+    /** Ask for confirmation before deleting files. */
+    val confirmDelete: Boolean = true,
+    /** Reopen the folder that was last opened on each server. */
+    val rememberLastPath: Boolean = false,
+    /** Keep the screen on while transfers are running. */
+    val keepScreenOn: Boolean = false,
+    /** Maximum number of transfers running at the same time (1..8). */
+    val maxParallel: Int = 4
 )
 
 private val Context.dataStore by preferencesDataStore(name = "driveb_settings")
@@ -51,6 +59,11 @@ class SettingsRepository(private val context: Context) {
         val accent = stringPreferencesKey("accent_palette")
         val wifiOnly = booleanPreferencesKey("wifi_only")
         val notifyComplete = booleanPreferencesKey("notify_complete")
+        val confirmDelete = booleanPreferencesKey("confirm_delete")
+        val rememberLastPath = booleanPreferencesKey("remember_last_path")
+        val keepScreenOn = booleanPreferencesKey("keep_screen_on")
+        val maxParallel = intPreferencesKey("max_parallel")
+        val lastPaths = stringPreferencesKey("last_paths")
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -68,7 +81,11 @@ class SettingsRepository(private val context: Context) {
             speedLimitKbps = prefs[Keys.speedLimit] ?: 0,
             accent = prefs[Keys.accent] ?: "blue",
             wifiOnly = prefs[Keys.wifiOnly] ?: false,
-            notifyOnComplete = prefs[Keys.notifyComplete] ?: true
+            notifyOnComplete = prefs[Keys.notifyComplete] ?: true,
+            confirmDelete = prefs[Keys.confirmDelete] ?: true,
+            rememberLastPath = prefs[Keys.rememberLastPath] ?: false,
+            keepScreenOn = prefs[Keys.keepScreenOn] ?: false,
+            maxParallel = (prefs[Keys.maxParallel] ?: 4).coerceIn(1, 8)
         )
     }
 
@@ -90,7 +107,40 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.accent] = next.accent
             prefs[Keys.wifiOnly] = next.wifiOnly
             prefs[Keys.notifyComplete] = next.notifyOnComplete
+            prefs[Keys.confirmDelete] = next.confirmDelete
+            prefs[Keys.rememberLastPath] = next.rememberLastPath
+            prefs[Keys.keepScreenOn] = next.keepScreenOn
+            prefs[Keys.maxParallel] = next.maxParallel.coerceIn(1, 8)
         }
+    }
+
+    // ---- Last visited remote folder per server ----
+
+    suspend fun lastPaths(): Map<Long, String> {
+        val raw = context.dataStore.data.first()[Keys.lastPaths] ?: return emptyMap()
+        val decoded = runCatching {
+            json.decodeFromString(MapSerializer(String.serializer(), String.serializer()), raw)
+        }.getOrDefault(emptyMap())
+        return decoded.mapNotNull { (key, value) ->
+            val id = key.toLongOrNull() ?: return@mapNotNull null
+            id to value
+        }.toMap()
+    }
+
+    suspend fun saveLastPath(serverId: Long, path: String) {
+        if (serverId <= 0L || path.isBlank()) return
+        val current = lastPaths().toMutableMap()
+        if (current[serverId] == path) return
+        current[serverId] = path
+        val encoded = json.encodeToString(
+            MapSerializer(String.serializer(), String.serializer()),
+            current.mapKeys { it.key.toString() }
+        )
+        context.dataStore.edit { prefs -> prefs[Keys.lastPaths] = encoded }
+    }
+
+    suspend fun clearLastPaths() {
+        context.dataStore.edit { prefs -> prefs.remove(Keys.lastPaths) }
     }
 
     // ---- Folder bookmarks stored per server: map of serverId -> list of remote paths ----

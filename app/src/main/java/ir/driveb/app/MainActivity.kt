@@ -208,6 +208,13 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
     val activeTransfers = transfers.count {
         it.status == TransferStatus.RUNNING || it.status == TransferStatus.QUEUED
     }
+    // Optional: keep the screen on while files are being transferred.
+    DisposableEffect(settings.keepScreenOn, activeTransfers > 0) {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        val keepOn = settings.keepScreenOn && activeTransfers > 0
+        if (keepOn) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
+        onDispose { if (keepOn) activity.window.clearFlags(flag) }
+    }
 
     val background = if (darkTheme) HeaderGradientDark else HeaderGradientLight
 

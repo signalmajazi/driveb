@@ -30,8 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
@@ -50,7 +49,7 @@ class TransferManager(
 
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val nextId = AtomicLong(1L)
-    private val semaphore = Semaphore(4)
+    private val activeSlots = java.util.concurrent.atomic.AtomicInteger(0)
     private var serviceStarted = false
 
     fun download(server: ServerConfig, remotePath: String, localFile: File): Long {
@@ -124,14 +123,36 @@ class TransferManager(
         return id
     }
 
+    /**
+     * Waits until fewer than the configured number of transfers are running.
+     * The limit is read from settings on every check so changes apply immediately.
+     */
+    private suspend fun awaitSlot() {
+        while (true) {
+            val max = runCatching {
+                (context.applicationContext as? App)?.settingsRepository?.current()?.maxParallel
+            }.getOrNull()?.coerceIn(1, 8) ?: 4
+            if (activeSlots.get() < max) {
+                if (activeSlots.incrementAndGet() <= max) return
+                activeSlots.decrementAndGet()
+            }
+            delay(120)
+        }
+    }
+
+    private fun releaseSlot() {
+        activeSlots.updateAndGet { if (it > 0) it - 1 else 0 }
+    }
+
     private fun launchTask(id: Long) {
         if (jobs[id]?.isActive == true) return
         val job = scope.launch {
             val selfJob = coroutineContext[Job]
-            semaphore.withPermit {
-                val snapshot = _tasks.value.firstOrNull { it.id == id } ?: return@withPermit
+            awaitSlot()
+            try {
+                val snapshot = _tasks.value.firstOrNull { it.id == id } ?: return@launch
                 if (snapshot.status != TransferStatus.QUEUED && snapshot.status != TransferStatus.FAILED) {
-                    return@withPermit
+                    return@launch
                 }
                 updateTask(id) {
                     it.copy(status = TransferStatus.RUNNING, error = null, bytesDone = 0L, speedBps = 0L)
@@ -304,6 +325,8 @@ class TransferManager(
                         )
                     }
                 }
+            } finally {
+                releaseSlot()
             }
         }
         jobs[id] = job

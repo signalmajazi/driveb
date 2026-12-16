@@ -82,10 +82,20 @@ private fun Paragraph(text: String) {
 fun PrivacyScreen(onBack: () -> Unit) {
     LegalPage(
         title = "حریم خصوصی",
-        subtitle = "سیاست حفظ حریم خصوصی DriveB",
+        subtitle = "آخرین به‌روزرسانی: آذر ۱۴۰۵",
         icon = Icons.Rounded.PrivacyTip,
         onBack = onBack
     ) {
+        SectionCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TintedIconBox(icon = Icons.Rounded.PrivacyTip, size = 34, iconSize = 18)
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text("تاریخ به‌روزرسانی", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("آذر ۱۴۰۵", style = MaterialTheme.typography.titleSmall)
+                }
+            }
+        }
         SectionCard {
             SectionTitle("خلاصه")
             Spacer(Modifier.height(8.dp))
@@ -138,8 +148,8 @@ fun PrivacyScreen(onBack: () -> Unit) {
             SectionTitle("تغییرات سیاست")
             Spacer(Modifier.height(8.dp))
             Paragraph(
-                "در صورت اضافه شدن قابلیتی که نیاز به تغییر این سیاست داشته باشد، نسخه جدید سیاست همراه " +
-                    "به‌روزرسانی برنامه داخل همین صفحه منتشر می‌شود. نسخه فعلی: ${BuildConfig.VERSION_NAME}"
+                "در صورت اضافه شدن قابلیتی که نیاز به تغییر این سیاست داشته باشد، متن به‌روز سیاست " +
+                    "همراه با به‌روزرسانی برنامه داخل همین صفحه منتشر می‌شود."
             )
         }
     }
@@ -152,7 +162,7 @@ fun SupportScreen(
 ) {
     LegalPage(
         title = "پشتیبانی",
-        subtitle = "ارتباط مستقیم با تیم DriveB",
+        subtitle = "ارتباط مستقیم با تیم signalmajazi",
         icon = Icons.Rounded.Email,
         onBack = onBack
     ) {
@@ -255,17 +265,10 @@ fun AboutScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Paragraph(
                 "نام برنامه: DriveB\n" +
-                    "نسخه: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n" +
-                    "سازنده: تیم DriveB\n" +
-                    "پشتیبانی: mihanp20@gmail.com"
-            )
-        }
-        SectionCard {
-            SectionTitle("قدردانی")
-            Spacer(Modifier.height(8.dp))
-            Paragraph(
-                "این برنامه با استفاده از Jetpack Compose و کتابخانه‌های متن‌باز ساخته شده است. " +
-                    "از همه کاربرانی که با پیشنهادها و گزارش خطاها در بهبود DriveB کمک می‌کنند سپاسگزاریم."
+                    "نسخه: ${BuildConfig.VERSION_NAME}\n" +
+                    "سازنده: تیم signalmajazi\n" +
+                    "پشتیبانی: mihanp20@gmail.com\n" +
+                    "مخزن پروژه: github.com/signalmajazi/driveb"
             )
         }
     }

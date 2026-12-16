@@ -115,6 +115,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import ir.driveb.app.App
+import ir.driveb.app.data.AppSettings
 import ir.driveb.app.model.RemoteFile
 import ir.driveb.app.ui.components.AppTextField
 import ir.driveb.app.ui.components.EmptyState
@@ -134,7 +135,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class BrowserDialog { NEW_FOLDER, NEW_FILE, RENAME, CHMOD, DELETE, MOVE_TO, URL_UPLOAD }
+private enum class BrowserDialog { NEW_FOLDER, NEW_FILE, RENAME, CHMOD, DELETE, MOVE_TO, URL_UPLOAD, GO_TO }
 
 @Composable
 fun BrowserScreen(
@@ -145,6 +146,9 @@ fun BrowserScreen(
     val context = LocalContext.current
     val viewModel: BrowserViewModel = viewModel(key = "browser_$serverId")
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val contextApp = remember { context.applicationContext as App }
+    val appSettings by contextApp.settingsRepository.settings
+        .collectAsStateWithLifecycle(initialValue = AppSettings())
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(serverId) { viewModel.init(serverId) }
@@ -187,6 +191,8 @@ fun BrowserScreen(
     }
     val canGoUp = if (isRemote) state.remotePath.trimEnd('/').isNotEmpty() && state.remotePath != "/"
     else state.localPath != state.localRoot && state.localPath.length > state.localRoot.length
+    // Leave room for the selection action grid so the last rows stay reachable.
+    val listBottomPadding = if (state.selected.isNotEmpty()) 330.dp else 96.dp
 
     // Back button: step back inside the browser first (dialogs → selection → search →
     // folder up → remote pane) and only leave the server tab at the very root.
@@ -304,6 +310,14 @@ fun BrowserScreen(
                                     }
                                 )
                             }
+                            DropdownMenuItem(
+                                text = { Text("پرش به مسیر...") },
+                                leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+                                onClick = {
+                                    moreMenu = false
+                                    dialog = BrowserDialog.GO_TO
+                                }
+                            )
                         }
                     }
                 }
@@ -499,7 +513,7 @@ fun BrowserScreen(
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(bottom = 96.dp)
+                            contentPadding = PaddingValues(bottom = listBottomPadding)
                         ) {
                             items(results, key = { "s_${it.path}" }) { file ->
                                 val (icon, tint) = fileVisual(file.name, file.isDirectory)
@@ -530,7 +544,7 @@ fun BrowserScreen(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(bottom = 96.dp)
+                            contentPadding = PaddingValues(bottom = listBottomPadding)
                         ) {
                             gridItems(state.visibleRemoteFiles, key = { "gr_${it.path}" }) { file ->
                                 val (icon, tint) = fileVisual(file.name, file.isDirectory)
@@ -541,9 +555,9 @@ fun BrowserScreen(
                                     tint = tint,
                                     selected = file.path in state.selected,
                                     onClick = {
-                                        if (file.isDirectory) viewModel.openRemoteDir(file)
-                                        else if (state.selected.isEmpty()) viewModel.previewRemote(file)
-                                        else viewModel.toggleSelection(file.path)
+                                        if (state.selected.isNotEmpty()) viewModel.toggleSelection(file.path)
+                                        else if (file.isDirectory) viewModel.openRemoteDir(file)
+                                        else viewModel.previewRemote(file)
                                     },
                                     onLongClick = { viewModel.toggleSelection(file.path) }
                                 )
@@ -556,7 +570,7 @@ fun BrowserScreen(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(bottom = 96.dp)
+                            contentPadding = PaddingValues(bottom = listBottomPadding)
                         ) {
                             gridItems(state.visibleLocalFiles, key = { "gl_${it.path}" }) { file ->
                                 val (icon, tint) = fileVisual(file.name, file.isDirectory)
@@ -580,7 +594,7 @@ fun BrowserScreen(
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(bottom = 96.dp)
+                            contentPadding = PaddingValues(bottom = listBottomPadding)
                         ) {
                             if (isRemote) {
                                 items(state.visibleRemoteFiles, key = { "r_${it.path}" }) { file ->
@@ -666,7 +680,8 @@ fun BrowserScreen(
                     add(FileAction(Icons.Rounded.Lock, "دسترسی") { dialog = BrowserDialog.CHMOD })
                 }
                 add(FileAction(Icons.Rounded.Delete, "حذف", isError = true) {
-                    dialog = BrowserDialog.DELETE
+                    if (appSettings.confirmDelete) dialog = BrowserDialog.DELETE
+                    else viewModel.deleteSelected()
                 })
             }
             Surface(
@@ -718,6 +733,11 @@ fun BrowserScreen(
 
         // FAB with menu (hidden while items are selected so the action grid stays clear)
         if (state.selected.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 6.dp, bottom = 10.dp)
+            ) {
             Surface(
                 onClick = { fabMenu = true },
                 shape = RoundedCornerShape(20.dp),
@@ -770,6 +790,7 @@ fun BrowserScreen(
                         }
                     )
                 }
+            }
             }
         }
 
@@ -853,6 +874,16 @@ fun BrowserScreen(
             onDismiss = { dialog = null },
             onConfirm = {
                 viewModel.moveSelectedRemoteTo(it)
+                dialog = null
+            }
+        )
+        BrowserDialog.GO_TO -> TextInputDialog(
+            title = "پرش به مسیر",
+            label = if (isRemote) "مسیر روی سرور (مثال /public_html)" else "مسیر پوشه در حافظه",
+            initial = if (isRemote) state.remotePath else state.localPath,
+            onDismiss = { dialog = null },
+            onConfirm = {
+                if (isRemote) viewModel.jumpToRemote(it) else viewModel.jumpToLocal(it)
                 dialog = null
             }
         )

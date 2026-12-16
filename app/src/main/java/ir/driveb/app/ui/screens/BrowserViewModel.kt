@@ -40,7 +40,8 @@ enum class BrowserPane { REMOTE, LOCAL }
 enum class SortField(val label: String) {
     NAME("نام"),
     SIZE("حجم"),
-    DATE("تاریخ")
+    DATE("تاریخ"),
+    TYPE("نوع")
 }
 
 sealed interface PreviewData {
@@ -132,6 +133,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private var serverId: Long = 0L
     private var initialized = false
+    private var rememberLastPath = false
 
     /**
      * In-memory directory cache. Navigating back to a folder shows the cached
@@ -152,10 +154,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
             val bookmarks = runCatching { settingsRepo.bookmarks()[id] ?: emptyList() }.getOrDefault(emptyList())
+            rememberLastPath = settings.rememberLastPath
+            val restoredPath = if (settings.rememberLastPath) {
+                runCatching { settingsRepo.lastPaths()[id] }.getOrNull()
+            } else null
             _state.value = BrowserUiState(
                 server = server,
                 pane = BrowserPane.REMOTE,
-                remotePath = server.initialPath.ifBlank { "/" },
+                remotePath = restoredPath?.takeIf { it.isNotBlank() } ?: server.initialPath.ifBlank { "/" },
                 localPath = localDir.absolutePath,
                 localRoot = localDir.absolutePath,
                 showHidden = settings.showHidden,
@@ -175,6 +181,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             SortField.NAME -> compareBy<RemoteFile> { it.name.lowercase() }
             SortField.SIZE -> compareBy<RemoteFile> { it.size }
             SortField.DATE -> compareBy<RemoteFile> { it.modifiedAt }
+            SortField.TYPE -> compareBy<RemoteFile> {
+                if (it.isDirectory) "" else it.name.substringAfterLast('.', "").lowercase()
+            }
         }.let { if (asc) it else it.reversed() }
         return compareBy<RemoteFile> { if (it.isDirectory) 0 else 1 }
             .then(primary)
@@ -186,6 +195,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             SortField.NAME -> compareBy<LocalFileItem> { it.name.lowercase() }
             SortField.SIZE -> compareBy<LocalFileItem> { it.size }
             SortField.DATE -> compareBy<LocalFileItem> { it.modifiedAt }
+            SortField.TYPE -> compareBy<LocalFileItem> {
+                if (it.isDirectory) "" else it.name.substringAfterLast('.', "").lowercase()
+            }
         }.let { if (asc) it else it.reversed() }
         return compareBy<LocalFileItem> { if (it.isDirectory) 0 else 1 }
             .then(primary)
@@ -289,6 +301,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             repo.touch(server.id)
+            if (rememberLastPath) {
+                runCatching { settingsRepo.saveLastPath(server.id, actualPath) }
+            }
         } catch (e: CancellationException) {
             _state.update { it.copy(loading = false) }
             throw e
