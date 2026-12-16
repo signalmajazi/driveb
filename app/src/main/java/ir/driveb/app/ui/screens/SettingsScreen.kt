@@ -1,5 +1,9 @@
 package ir.driveb.app.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
@@ -37,6 +41,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -93,6 +98,7 @@ fun SettingsScreen() {
     var showVault by remember { mutableStateOf(false) }
     var showPrivacy by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    var showSupport by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val json = remember { Json { ignoreUnknownKeys = true; encodeDefaults = true } }
 
@@ -137,15 +143,26 @@ fun SettingsScreen() {
     }
 
     if (showVault) {
+        BackHandler { showVault = false }
         VaultScreen(onBack = { showVault = false })
         return
     }
     if (showPrivacy) {
+        BackHandler { showPrivacy = false }
         PrivacyScreen(onBack = { showPrivacy = false })
         return
     }
     if (showAbout) {
+        BackHandler { showAbout = false }
         AboutScreen(onBack = { showAbout = false })
+        return
+    }
+    if (showSupport) {
+        BackHandler { showSupport = false }
+        SupportScreen(
+            onBack = { showSupport = false },
+            onEmail = { openSupportEmail(context) }
+        )
         return
     }
 
@@ -157,9 +174,7 @@ fun SettingsScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TintedIconBox(icon = Icons.Rounded.Settings, size = 48, iconSize = 26)
@@ -173,7 +188,15 @@ fun SettingsScreen() {
                 )
             }
         }
-
+        Spacer(Modifier.height(10.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
         val banner = message
         if (banner != null) {
             SectionCard(padding = 12) {
@@ -429,28 +452,41 @@ fun SettingsScreen() {
         }
 
         SectionCard {
-            SectionTitle("درباره و حریم خصوصی")
+            SectionTitle("درباره، حریم خصوصی و پشتیبانی")
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SoftButton(
-                    text = "سیاست حریم خصوصی",
-                    onClick = { showPrivacy = true },
-                    icon = Icons.Rounded.PrivacyTip,
-                    modifier = Modifier.weight(1f)
-                )
-                SoftButton(
-                    text = "درباره برنامه",
-                    onClick = { showAbout = true },
-                    icon = Icons.Rounded.Info,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            SoftButton(
+                text = "سیاست حریم خصوصی",
+                onClick = { showPrivacy = true },
+                icon = Icons.Rounded.PrivacyTip,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            SoftButton(
+                text = "درباره برنامه",
+                onClick = { showAbout = true },
+                icon = Icons.Rounded.Info,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            SoftButton(
+                text = "پشتیبانی (ایمیل به mihanp20@gmail.com)",
+                onClick = { openSupportEmail(context) },
+                icon = Icons.Rounded.Email,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "ایمیل پشتیبانی: mihanp20@gmail.com",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(Modifier.height(8.dp))
             Text(
                 "DriveB — مدیریت سرورهای FTP، FTPS، SFTP و WebDAV با مرورگر دوطرفه، انتقال‌های پس‌زمینه و قفل امن.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
         }
     }
 
@@ -470,6 +506,27 @@ fun SettingsScreen() {
                 message = "رمز ۴ رقمی ذخیره شد"
             }
         )
+    }
+}
+
+private fun openSupportEmail(context: android.content.Context) {
+    val address = "mihanp20@gmail.com"
+    val subject = "پشتیبانی DriveB — نسخه ${BuildConfig.VERSION_NAME}"
+    val mailTo = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$address")).apply {
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        putExtra(Intent.EXTRA_TEXT, "سلام،\n\n")
+    }
+    val opened = runCatching { context.startActivity(mailTo) }.isSuccess
+    if (!opened) {
+        val fallback = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(address))
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+        }
+        val chooser = runCatching { context.startActivity(Intent.createChooser(fallback, "ارسال ایمیل به پشتیبانی")) }.isSuccess
+        if (!chooser) {
+            Toast.makeText(context, "برنامه ایمیل روی دستگاه پیدا نشد. آدرس: $address", Toast.LENGTH_LONG).show()
+        }
     }
 }
 

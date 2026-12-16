@@ -1,6 +1,7 @@
 package ir.driveb.app
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -30,6 +31,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Badge
@@ -76,6 +79,7 @@ import ir.driveb.app.ui.screens.ServerEditScreen
 import ir.driveb.app.ui.screens.ServersScreen
 import ir.driveb.app.ui.screens.SettingsScreen
 import ir.driveb.app.ui.screens.TransfersScreen
+import ir.driveb.app.ui.screens.VaultScreen
 import ir.driveb.app.ui.theme.DriveBTheme
 import ir.driveb.app.ui.theme.HeaderGradientDark
 import ir.driveb.app.ui.theme.HeaderGradientLight
@@ -293,6 +297,26 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
             }
         }
         else -> {
+            // First back returns to the home tab; on home, two quick back presses exit.
+            var lastBackAt by remember { mutableStateOf(0L) }
+            BackHandler {
+                if (tab != AppTab.SERVERS.ordinal) {
+                    tab = AppTab.SERVERS.ordinal
+                    lastBackAt = 0L
+                } else {
+                    val now = System.currentTimeMillis()
+                    if (now - lastBackAt <= 2200L) {
+                        activity.finish()
+                    } else {
+                        lastBackAt = now
+                        Toast.makeText(
+                            activity,
+                            "برای خروج، دوباره دکمه برگشت را بزنید",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -338,7 +362,7 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
                         .padding(inner)
                         .statusBarsPadding()
                 ) {
-                    when (AppTab.entries[tab]) {
+                    when (AppTab.entries.getOrElse(tab) { AppTab.SERVERS }) {
                         AppTab.SERVERS -> ServersScreen(
                             onAddServer = {
                                 editServerId = 0L
@@ -354,6 +378,7 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
                             }
                         )
                         AppTab.TRANSFERS -> TransfersScreen(transferManager = app.transferManager)
+                        AppTab.VAULT -> VaultScreen()
                         AppTab.SETTINGS -> SettingsScreen()
                     }
                 }
@@ -363,8 +388,9 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
 }
 
 private enum class AppTab(val label: String, val icon: ImageVector) {
-    SERVERS("سرورها", Icons.Rounded.Dns),
+    SERVERS("خانه", Icons.Rounded.Home),
     TRANSFERS("انتقال‌ها", Icons.Rounded.SwapVert),
+    VAULT("گاوصندوق", Icons.Rounded.Lock),
     SETTINGS("تنظیمات", Icons.Rounded.Settings)
 }
 

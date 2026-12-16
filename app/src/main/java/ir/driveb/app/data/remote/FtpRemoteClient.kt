@@ -271,14 +271,63 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
                     ?: emptyList()
             } else emptyList()
         }.getOrNull().orEmpty()
+        val storage = readQuota(ftp)
         ServerInfo(
             software = greeting,
             operatingSystem = syst,
             security = if (isTls()) {
                 if (config.implicitTls) "FTPS (Implicit TLS)" else "FTPS (TLS)"
             } else "FTP (بدون رمزنگاری)",
-            features = features.take(6)
+            features = features.take(6),
+            storageTotal = storage?.first,
+            storageFree = storage?.second
         )
+    }
+
+    /**
+     * Best-effort filesystem quota for FTP servers. Many servers (ProFTPD, Pure-FTPd, …)
+     * answer "SITE DF" with a df-like table; when unsupported this simply returns null.
+     */
+    private fun readQuota(ftp: FTPClient): Pair<Long, Long>? {
+        val df = runCatching {
+            if (FTPReply.isPositiveCompletion(ftp.sendCommand("SITE", "DF"))) {
+                parseDfReply(ftp.replyStrings.orEmpty())
+            } else null
+        }.getOrNull()
+        if (df != null) return df
+        return runCatching {
+            if (FTPReply.isPositiveCompletion(ftp.sendCommand("AVBL"))) {
+                val text = ftp.replyString.orEmpty()
+                val avail = Regex("\\d{4,}").find(text)?.value?.toLongOrNull()
+                if (avail != null && avail > 0L) null else null
+            } else null
+        }.getOrNull()
+    }
+
+    private fun parseDfReply(lines: Array<String>): Pair<Long, Long>? {
+        var blocks: Long? = null
+        var avail: Long? = null
+        var unit = 1024L
+        for (raw in lines) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            if (line.contains("1K-blocks", true) || line.contains("blocks", true)) {
+                if (line.contains("1M", true)) unit = 1024L * 1024L
+                continue
+            }
+            val tokens = line.split(Regex("\\s+"))
+            if (tokens.size >= 4) {
+                val nums = tokens.drop(1).mapNotNull { it.toLongOrNull() }
+                if (nums.size >= 3 && tokens.any { it.endsWith("%") }) {
+                    blocks = nums[0]
+                    avail = nums[2]
+                }
+            }
+        }
+        val b = blocks ?: return null
+        val a = avail ?: return null
+        if (b <= 0L) return null
+        return (b * unit) to (a.coerceAtLeast(0L) * unit)
     }
 
     override suspend fun readText(path: String, maxBytes: Int): String = locked {

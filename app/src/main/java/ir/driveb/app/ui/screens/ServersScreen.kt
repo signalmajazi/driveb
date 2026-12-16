@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Terminal
@@ -151,16 +152,23 @@ fun ServersScreen(
         // Put favourites' groups first, keep insertion order otherwise.
         filtered.groupBy { it.groupName.ifBlank { "بدون گروه" } }
     }
+    val favorites = remember(servers, query) {
+        if (query.isNotBlank()) emptyList() else servers.filter { it.favorite }
+    }
 
+    // The top bar and search stay pinned while the list scrolls.
+    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
+        HomeHeader(onAddServer = onAddServer)
+        Spacer(Modifier.height(8.dp))
+        SearchBar(query = query, onQueryChange = { query = it })
+    }
+    Spacer(Modifier.height(6.dp))
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "header") { HomeHeader(onAddServer = onAddServer) }
-
-        item(key = "search") { SearchBar(query = query, onQueryChange = { query = it }) }
-
         if (servers.isNotEmpty()) {
             item(key = "summary") {
                 SummaryRow(
@@ -168,6 +176,12 @@ fun ServersScreen(
                     connectedCount = connectedStats.size,
                     transfersCount = activeTransfers
                 )
+            }
+        }
+
+        if (favorites.isNotEmpty()) {
+            item(key = "favorites") {
+                FavoritesRow(servers = favorites, onOpenServer = onOpenServer)
             }
         }
 
@@ -229,6 +243,7 @@ fun ServersScreen(
                 }
             }
         }
+    }
     }
 
     val target = deleteTarget
@@ -467,6 +482,8 @@ private fun ConnectedServerCard(
     val path = stats.currentPath?.takeIf { it.isNotBlank() } ?: server.initialPath.ifBlank { "/" }
     val security = (info.security ?: protocolSecurity(server.protocol)).substringBefore(" (")
 
+    var expanded by rememberSaveable(server.id) { mutableStateOf(false) }
+
     SectionCard(padding = 16) {
         SectionTitle(
             title = "سرور متصل",
@@ -477,21 +494,34 @@ private fun ConnectedServerCard(
                 ) {
                     LiveStatusPill("آنلاین")
                     IconButton(
-                        onClick = onRefresh,
-                        enabled = !stats.refreshing,
+                        onClick = { expanded = !expanded },
                         modifier = Modifier.size(30.dp)
                     ) {
                         Icon(
-                            Icons.Rounded.Refresh,
-                            contentDescription = "به‌روزرسانی آمار",
-                            tint = Teal,
-                            modifier = Modifier.size(18.dp)
+                            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (expanded) "بستن جزئیات سرور متصل" else "نمایش جزئیات سرور متصل",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
+                    }
+                    if (expanded) {
+                        IconButton(
+                            onClick = onRefresh,
+                            enabled = !stats.refreshing,
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = "به‌روزرسانی آمار",
+                                tint = Teal,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             TintedIconBox(
                 icon = protocolIcon(server.protocol),
@@ -533,6 +563,17 @@ private fun ConnectedServerCard(
                 }
             }
         }
+        val storageTotal = info.storageTotal
+        val storageFree = info.storageFree
+        if (storageTotal != null && storageFree != null && storageTotal > 0L) {
+            StorageBar(total = storageTotal, free = storageFree, accent = accent)
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+        Column {
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetricTile(
@@ -612,6 +653,123 @@ private fun ConnectedServerCard(
                 icon = Icons.Rounded.LinkOff,
                 height = 44
             )
+        }
+        }
+        }
+        if (!expanded) {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "برای مشاهده آمار، جزئیات و دکمه‌های مدیریت، کارت را باز کنید",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageBar(total: Long, free: Long, accent: Color) {
+    val used = (total - free).coerceAtLeast(0L)
+    val fraction = if (total > 0L) (used.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+    val barColor = if (fraction >= 0.9f) MaterialTheme.colorScheme.error else accent
+    Column(modifier = Modifier.padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Rounded.Storage,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                "فضای ذخیره‌سازی سرور",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "${Format.size(used)} از ${Format.size(total)}",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Spacer(Modifier.height(5.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(barColor)
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "${Format.size(free)} آزاد • ${(fraction * 100).toInt()}٪ استفاده شده",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun FavoritesRow(servers: List<ServerConfig>, onOpenServer: (Long) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SectionTitle(title = "دسترسی سریع مورد علاقه‌ها")
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            servers.forEach { server ->
+                val accent = protocolAccent(server.protocol)
+                Surface(
+                    onClick = { onOpenServer(server.id) },
+                    shape = RoundedCornerShape(15.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            protocolIcon(server.protocol),
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Column {
+                            Text(
+                                text = server.name.ifBlank { server.host },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${server.host}:${server.port}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

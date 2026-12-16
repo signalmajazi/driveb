@@ -75,7 +75,10 @@ data class FileProperties(
     val publicUrl: String? = null,
     val totalSize: Long? = null,
     val hash: String? = null,
-    val hashing: Boolean = false
+    val hashing: Boolean = false,
+    val extension: String? = null,
+    val serverLabel: String? = null,
+    val isSymlink: Boolean = false
 )
 
 data class BrowserUiState(
@@ -411,7 +414,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         size = f.size,
                         modifiedAt = f.modifiedAt,
                         permissions = f.permissions,
-                        publicUrl = if (f.isDirectory) PublicLinks.urlFor(server, f.path) else PublicLinks.urlFor(server, f.path)
+                        publicUrl = PublicLinks.urlFor(server, f.path),
+                        extension = f.name.substringAfterLast('.', "").lowercase().takeIf { it.isNotBlank() },
+                        serverLabel = "${server.name.ifBlank { server.host }} (${server.host}:${server.port} • ${server.protocol.label})",
+                        isSymlink = f.isSymlink
                     )
                 )
             }
@@ -425,7 +431,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         isRemote = false,
                         isDirectory = f.isDirectory,
                         size = f.size,
-                        modifiedAt = f.modifiedAt
+                        modifiedAt = f.modifiedAt,
+                        extension = f.name.substringAfterLast('.', "").lowercase().takeIf { it.isNotBlank() }
                     )
                 )
             }

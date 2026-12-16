@@ -341,14 +341,53 @@ class WebDavRemoteClient(private val config: ServerConfig) : RemoteClient {
                 conn.disconnect()
             }
         }.getOrNull()
+        val storage = runCatching { quota() }.getOrNull()
         ServerInfo(
             software = headers?.first,
             security = if (scheme == "https") "HTTPS / WebDAV" else "HTTP / WebDAV",
             features = buildList {
                 if (headers?.second != null) add("DAV: ${headers.second}")
                 add(if (scheme == "https") "TLS" else "بدون رمزنگاری")
-            }
+            },
+            storageTotal = storage?.first,
+            storageFree = storage?.second
         )
+    }
+
+    /** Reads RFC 4331 quota properties (quota-used-bytes / quota-available-bytes) on the root folder. */
+    private fun quota(): Pair<Long, Long>? {
+        val conn = open("PROPFIND", config.initialPath.ifBlank { "/" }, depth = "0")
+        try {
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/xml; charset=utf-8")
+            conn.outputStream.use { it.write(QUOTA_PROPFIND_BODY.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code != 207 && code != 200) return null
+            val xml = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            var used: Long? = null
+            var available: Long? = null
+            val parser = Xml.newPullParser()
+            parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+            parser.setInput(xml.reader())
+            var event = parser.eventType
+            while (event != XmlPullParser.END_DOCUMENT) {
+                if (event == XmlPullParser.START_TAG) {
+                    when (parser.name.substringAfter(':')) {
+                        "quota-used-bytes" -> parser.nextText().trim().toLongOrNull()?.let { used = it }
+                        "quota-available-bytes" -> parser.nextText().trim().toLongOrNull()?.let { available = it }
+                    }
+                }
+                event = parser.next()
+            }
+            val u = used ?: return null
+            val a = available ?: return null
+            if (a < 0L || u < 0L) return null
+            // Some servers report an enormous sentinel (≈ 2^63) when quota is not enforced.
+            if (a > 1024L * 1024L * 1024L * 1024L) return null
+            return (u + a) to a
+        } finally {
+            conn.disconnect()
+        }
     }
 
     override suspend fun readText(path: String, maxBytes: Int): String = locked {
@@ -390,6 +429,12 @@ class WebDavRemoteClient(private val config: ServerConfig) : RemoteClient {
     }
 
     companion object {
+        private const val QUOTA_PROPFIND_BODY =
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
+                "<d:propfind xmlns:d=\"DAV:\"><d:prop>" +
+                "<d:quota-used-bytes/><d:quota-available-bytes/>" +
+                "</d:prop></d:propfind>"
+
         private const val PROPFIND_BODY =
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
                 "<d:propfind xmlns:d=\"DAV:\"><d:prop>" +

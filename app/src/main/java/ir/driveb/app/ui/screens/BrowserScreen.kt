@@ -1,5 +1,6 @@
 package ir.driveb.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -7,6 +8,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -102,6 +104,8 @@ import java.io.File
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,6 +119,7 @@ import ir.driveb.app.model.RemoteFile
 import ir.driveb.app.ui.components.AppTextField
 import ir.driveb.app.ui.components.EmptyState
 import ir.driveb.app.ui.components.ScreenHeader
+import ir.driveb.app.ui.components.SoftButton
 import ir.driveb.app.ui.components.TintedIconBox
 import ir.driveb.app.ui.theme.BrandGradient
 import ir.driveb.app.util.Format
@@ -182,6 +187,24 @@ fun BrowserScreen(
     }
     val canGoUp = if (isRemote) state.remotePath.trimEnd('/').isNotEmpty() && state.remotePath != "/"
     else state.localPath != state.localRoot && state.localPath.length > state.localRoot.length
+
+    // Back button: step back inside the browser first (dialogs → selection → search →
+    // folder up → remote pane) and only leave the server tab at the very root.
+    BackHandler {
+        when {
+            state.linkInfo != null -> viewModel.dismissLinkInfo()
+            state.properties != null -> viewModel.dismissProperties()
+            state.preview != null -> viewModel.dismissPreview()
+            state.editor != null -> viewModel.closeEditor()
+            dialog != null -> dialog = null
+            state.selected.isNotEmpty() -> viewModel.clearSelection()
+            state.searchResults != null -> viewModel.clearSearchResults()
+            state.search.isNotBlank() -> viewModel.setSearch("")
+            canGoUp -> viewModel.goUp()
+            !isRemote -> viewModel.setPane(BrowserPane.REMOTE)
+            else -> onBack()
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -602,8 +625,50 @@ fun BrowserScreen(
             }
         }
 
-        // Selection action bar
+        // Selection action bar (all actions visible in a tidy 4-column grid)
         if (state.selected.isNotEmpty()) {
+            val actions = buildList {
+                if (isRemote) {
+                    add(FileAction(Icons.Rounded.Download, "دانلود") { viewModel.downloadSelected() })
+                    add(FileAction(Icons.Rounded.Link, "کپی لینک") { viewModel.copyLinkSelected() })
+                    add(FileAction(Icons.Rounded.SwapHoriz, "انتقال") { viewModel.moveRemoteToLocal() })
+                    add(FileAction(Icons.Rounded.DriveFileMove, "انتقال به") { dialog = BrowserDialog.MOVE_TO })
+                    add(FileAction(Icons.Rounded.Straighten, "حجم کل") { viewModel.calculateSelectedSize() })
+                } else {
+                    add(FileAction(Icons.Rounded.Upload, "آپلود") { viewModel.uploadSelected() })
+                    add(FileAction(Icons.Rounded.SwapHoriz, "انتقال") { viewModel.moveLocalToRemote() })
+                    add(FileAction(Icons.Rounded.Archive, "ZIP") { viewModel.zipSelectedLocal() })
+                    if (state.selected.size == 1 &&
+                        state.selected.first().lowercase().endsWith(".zip")
+                    ) {
+                        add(FileAction(Icons.Rounded.FolderOpen, "استخراج") {
+                            viewModel.extractSelectedLocal()
+                        })
+                    }
+                    if (state.selected.size == 1) {
+                        val localFile = File(state.selected.first())
+                        if (localFile.isFile) {
+                            add(FileAction(Icons.Rounded.OpenInNew, "بازکردن") {
+                                openLocalWithExternal(context, localFile)
+                            })
+                            add(FileAction(Icons.Rounded.Share, "اشتراک") {
+                                shareLocalFile(context, localFile)
+                            })
+                        }
+                    }
+                }
+                add(FileAction(Icons.Rounded.ContentCopy, "کپی مسیر") { viewModel.copySelectedPath() })
+                if (state.selected.size == 1) {
+                    add(FileAction(Icons.Rounded.Info, "مشخصات") { viewModel.showProperties() })
+                    add(FileAction(Icons.Rounded.Edit, "تغییر نام") { dialog = BrowserDialog.RENAME })
+                }
+                if (isRemote) {
+                    add(FileAction(Icons.Rounded.Lock, "دسترسی") { dialog = BrowserDialog.CHMOD })
+                }
+                add(FileAction(Icons.Rounded.Delete, "حذف", isError = true) {
+                    dialog = BrowserDialog.DELETE
+                })
+            }
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -614,7 +679,7 @@ fun BrowserScreen(
                     .fillMaxWidth()
                     .padding(12.dp)
             ) {
-                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "${state.selected.size} مورد انتخاب شد",
@@ -628,63 +693,31 @@ fun BrowserScreen(
                             Icon(Icons.Rounded.Close, contentDescription = "لغو انتخاب")
                         }
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        if (isRemote) {
-                            ActionButton(Icons.Rounded.Download, "دانلود") { viewModel.downloadSelected() }
-                            ActionButton(Icons.Rounded.Link, "کپی لینک") { viewModel.copyLinkSelected() }
-                            ActionButton(Icons.Rounded.SwapHoriz, "انتقال") { viewModel.moveRemoteToLocal() }
-                            ActionButton(Icons.Rounded.DriveFileMove, "انتقال به...") { dialog = BrowserDialog.MOVE_TO }
-                            ActionButton(Icons.Rounded.Straighten, "حجم کل") { viewModel.calculateSelectedSize() }
-                        } else {
-                            ActionButton(Icons.Rounded.Upload, "آپلود") { viewModel.uploadSelected() }
-                            ActionButton(Icons.Rounded.SwapHoriz, "انتقال") { viewModel.moveLocalToRemote() }
-                            ActionButton(Icons.Rounded.Archive, "ZIP") { viewModel.zipSelectedLocal() }
-                            if (state.selected.size == 1 &&
-                                state.selected.first().lowercase().endsWith(".zip")
-                            ) {
-                                ActionButton(Icons.Rounded.FolderOpen, "استخراج") {
-                                    viewModel.extractSelectedLocal()
-                                }
+                    actions.chunked(4).forEach { rowActions ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            rowActions.forEach { action ->
+                                ActionButton(
+                                    icon = action.icon,
+                                    label = action.label,
+                                    isError = action.isError,
+                                    onClick = action.onClick,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
-                            if (state.selected.size == 1) {
-                                val localFile = File(state.selected.first())
-                                if (localFile.isFile) {
-                                    ActionButton(Icons.Rounded.OpenInNew, "بازکردن") {
-                                        openLocalWithExternal(context, localFile)
-                                    }
-                                    ActionButton(Icons.Rounded.Share, "اشتراک") {
-                                        shareLocalFile(context, localFile)
-                                    }
-                                }
+                            repeat(4 - rowActions.size) {
+                                Spacer(Modifier.weight(1f))
                             }
-                        }
-                        ActionButton(Icons.Rounded.ContentCopy, "کپی مسیر") { viewModel.copySelectedPath() }
-                        if (state.selected.size == 1) {
-                            ActionButton(Icons.Rounded.Info, "مشخصات") { viewModel.showProperties() }
-                            ActionButton(Icons.Rounded.Edit, "تغییر نام") { dialog = BrowserDialog.RENAME }
-                        }
-                        if (isRemote) {
-                            ActionButton(Icons.Rounded.Lock, "دسترسی") { dialog = BrowserDialog.CHMOD }
-                        }
-                        ActionButton(Icons.Rounded.Delete, "حذف", isError = true) {
-                            dialog = BrowserDialog.DELETE
                         }
                     }
                 }
             }
         }
 
-        // FAB with menu
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = if (state.selected.isNotEmpty()) 156.dp else 20.dp)
-        ) {
+        // FAB with menu (hidden while items are selected so the action grid stays clear)
+        if (state.selected.isEmpty()) {
             Surface(
                 onClick = { fabMenu = true },
                 shape = RoundedCornerShape(20.dp),
@@ -1107,6 +1140,8 @@ private fun FileRow(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textDirection = TextDirection.Ltr,
+                    textAlign = TextAlign.Start,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1128,15 +1163,23 @@ private fun FileRow(
     }
 }
 
+private data class FileAction(
+    val icon: ImageVector,
+    val label: String,
+    val isError: Boolean = false,
+    val onClick: () -> Unit
+)
+
 @Composable
 private fun ActionButton(
     icon: ImageVector,
     label: String,
     isError: Boolean = false,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val tint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         IconButton(onClick = onClick) {
             Icon(icon, contentDescription = label, tint = tint)
         }
@@ -1144,7 +1187,9 @@ private fun ActionButton(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -1356,7 +1401,10 @@ private fun FileTile(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                textDirection = TextDirection.Ltr,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -1442,35 +1490,70 @@ private fun LinkDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("لینک عمومی ${info.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        icon = { Icon(Icons.Rounded.Link, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        title = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("لینک عمومی", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    info.name,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "برای دقیق‌تر شدن لینک‌ها، آدرس عمومی سایت را در تنظیمات سرور وارد کنید.",
+                    "لینک‌های زیر از روی آدرس سرور ساخته شده‌اند. برای دقیق‌تر شدن لینک‌ها، «آدرس عمومی سایت» را در تنظیمات سرور وارد کنید.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(8.dp))
-                info.urls.forEach { url ->
+                Spacer(Modifier.height(10.dp))
+                info.urls.forEachIndexed { index, url ->
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
                     ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Text(
-                                text = url,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                TextButton(onClick = { onCopy(url) }) { Text("کپی") }
-                                TextButton(onClick = { onShare(url) }) { Text("اشتراک") }
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            if (info.urls.size > 1) {
+                                Text(
+                                    "لینک ${index + 1}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            SelectionContainer {
+                                Text(
+                                    text = url,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    textDirection = TextDirection.Ltr,
+                                    textAlign = TextAlign.Start,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SoftButton(
+                                    text = "کپی",
+                                    onClick = { onCopy(url) },
+                                    icon = Icons.Rounded.ContentCopy,
+                                    height = 36,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SoftButton(
+                                    text = "اشتراک",
+                                    onClick = { onShare(url) },
+                                    icon = Icons.Rounded.Share,
+                                    height = 36,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
@@ -1479,7 +1562,7 @@ private fun LinkDialog(
         },
         confirmButton = {
             if (info.urls.size > 1) {
-                TextButton(onClick = { onCopy(info.urls.joinToString("\n")) }) { Text("کپی همه") }
+                TextButton(onClick = { onCopy(info.urls.joinToString("\n")) }) { Text("کپی همه لینک‌ها") }
             } else {
                 TextButton(onClick = { onCopy(info.urls.first()) }) { Text("کپی لینک") }
             }
@@ -1498,27 +1581,95 @@ private fun PropertiesDialog(
     onSize: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val mime = mimeOfExtension(props.extension)
+    val typeText = when {
+        props.isDirectory -> "پوشه"
+        props.extension.isNullOrBlank() -> "فایل"
+        else -> "فایل ${props.extension.uppercase()}"
+    }
+    val allText = buildString {
+        appendLine("نام: ${props.name}")
+        appendLine("مسیر: ${props.path}")
+        appendLine("نوع: $typeText")
+        if (mime != null) appendLine("فرمت: $mime")
+        appendLine("مکان: ${if (props.isRemote) "روی سرور" else "حافظه محلی"}")
+        if (!props.serverLabel.isNullOrBlank()) appendLine("سرور: ${props.serverLabel}")
+        if (!props.isDirectory) {
+            appendLine("حجم: ${Format.size(props.size)} (${props.size} بایت)")
+        }
+        props.totalSize?.let { appendLine("حجم کل: ${Format.size(it)}") }
+        if (props.modifiedAt > 0L) appendLine("تاریخ تغییر: ${Format.date(props.modifiedAt)}")
+        if (!props.permissions.isNullOrBlank()) appendLine("دسترسی: ${props.permissions}")
+        if (props.isSymlink) appendLine("نوع: پیوند نمادین (Symlink)")
+        props.publicUrl?.let { appendLine("لینک عمومی: $it") }
+        props.hash?.let { appendLine("SHA-256: $it") }
+    }.trim()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("مشخصات", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        icon = { Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        title = {
+            Text(
+                props.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 PropertyRow("نام", props.name)
-                PropertyRow("مسیر", props.path, onCopy = { onCopy(props.path, "مسیر") })
-                PropertyRow("نوع", if (props.isDirectory) "پوشه" else "فایل")
-                PropertyRow("مکان", if (props.isRemote) "روی سرور" else "حافظه محلی")
-                if (!props.isDirectory) PropertyRow("حجم", Format.size(props.size))
-                if (props.modifiedAt > 0L) PropertyRow("تاریخ تغییر", Format.date(props.modifiedAt))
+                PropertyRow("مسیر", props.path, ltr = true, onCopy = { onCopy(props.path, "مسیر") })
+                PropertyRow("نوع", typeText)
+                if (mime != null) PropertyRow("فرمت فایل", mime, ltr = true)
+                PropertyRow(
+                    "مکان",
+                    if (props.isRemote) "روی سرور" else "حافظه محلی"
+                )
+                if (!props.serverLabel.isNullOrBlank()) {
+                    PropertyRow("سرور", props.serverLabel)
+                }
+                if (!props.isDirectory) {
+                    PropertyRow(
+                        "حجم",
+                        "${Format.size(props.size)} (${props.size} بایت)",
+                        ltr = true,
+                        onCopy = { onCopy(Format.size(props.size), "حجم") }
+                    )
+                }
+                props.totalSize?.let { total ->
+                    PropertyRow("حجم کل پوشه", Format.size(total), ltr = true)
+                }
+                if (props.modifiedAt > 0L) {
+                    PropertyRow("تاریخ تغییر", Format.date(props.modifiedAt), ltr = true)
+                }
                 if (!props.permissions.isNullOrBlank()) {
-                    PropertyRow("دسترسی", props.permissions)
+                    PropertyRow(
+                        "سطح دسترسی",
+                        props.permissions,
+                        ltr = true,
+                        onCopy = { onCopy(props.permissions, "سطح دسترسی") }
+                    )
+                }
+                if (props.isSymlink) {
+                    PropertyRow("ویژگی", "پیوند نمادین (Symlink)")
                 }
                 if (props.isRemote) {
                     props.publicUrl?.let { url ->
-                        PropertyRow("لینک عمومی", url, onCopy = { onCopy(url, "لینک فایل") })
+                        PropertyRow(
+                            "لینک عمومی",
+                            url,
+                            ltr = true,
+                            onCopy = { onCopy(url, "لینک فایل") }
+                        )
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     if (!props.isDirectory) {
                         TextButton(onClick = onHash, enabled = !props.hashing) {
                             Text(if (props.hashing) "در حال محاسبه هش..." else "محاسبه SHA-256")
@@ -1527,6 +1678,8 @@ private fun PropertiesDialog(
                     if (props.isDirectory) {
                         TextButton(onClick = onSize) { Text("محاسبه حجم کل") }
                     }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { onCopy(allText, "مشخصات فایل") }) { Text("کپی مشخصات") }
                 }
                 props.hash?.let { hash ->
                     Surface(
@@ -1536,11 +1689,16 @@ private fun PropertiesDialog(
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
                             Text("SHA-256", style = MaterialTheme.typography.labelSmall)
-                            Text(
-                                hash,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace
-                            )
+                            SelectionContainer {
+                                Text(
+                                    hash,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    textDirection = TextDirection.Ltr,
+                                    textAlign = TextAlign.Start,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                             TextButton(onClick = { onCopy(hash, "هش SHA-256") }) { Text("کپی هش") }
                         }
                     }
@@ -1553,14 +1711,28 @@ private fun PropertiesDialog(
     )
 }
 
+private fun mimeOfExtension(ext: String?): String? {
+    if (ext.isNullOrBlank()) return null
+    return runCatching {
+        android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.lowercase())
+    }.getOrNull()
+}
+
 @Composable
-private fun PropertyRow(label: String, value: String, onCopy: (() -> Unit)? = null) {
+private fun PropertyRow(
+    label: String,
+    value: String,
+    ltr: Boolean = false,
+    onCopy: (() -> Unit)? = null
+) {
     Column(modifier = Modifier.padding(vertical = 4.dp)) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 value,
                 style = MaterialTheme.typography.bodySmall,
+                textDirection = if (ltr) TextDirection.Ltr else TextDirection.Unspecified,
+                textAlign = TextAlign.Start,
                 modifier = Modifier.weight(1f)
             )
             if (onCopy != null) {

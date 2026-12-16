@@ -44,8 +44,19 @@ data class ServerInfo(
     val software: String? = null,
     val operatingSystem: String? = null,
     val security: String? = null,
-    val features: List<String> = emptyList()
-)
+    val features: List<String> = emptyList(),
+    /** Total capacity of the server filesystem in bytes, when the server reports it. */
+    val storageTotal: Long? = null,
+    /** Free/available capacity of the server filesystem in bytes, when reported. */
+    val storageFree: Long? = null
+) {
+    val storageUsed: Long?
+        get() {
+            val total = storageTotal ?: return null
+            val free = storageFree ?: return null
+            return (total - free).coerceAtLeast(0L)
+        }
+}
 
 interface RemoteClient {
     fun isConnected(): Boolean

@@ -11,22 +11,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import ir.driveb.app.BuildConfig
 import ir.driveb.app.ui.components.SectionCard
 import ir.driveb.app.ui.components.SectionTitle
+import ir.driveb.app.ui.components.SoftButton
 import ir.driveb.app.ui.components.TintedIconBox
 
 @Composable
@@ -140,6 +146,70 @@ fun PrivacyScreen(onBack: () -> Unit) {
 }
 
 @Composable
+fun SupportScreen(
+    onBack: () -> Unit,
+    onEmail: () -> Unit
+) {
+    LegalPage(
+        title = "پشتیبانی",
+        subtitle = "ارتباط مستقیم با تیم DriveB",
+        icon = Icons.Rounded.Email,
+        onBack = onBack
+    ) {
+        SectionCard {
+            SectionTitle("ایمیل پشتیبانی")
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = "mihanp20@gmail.com",
+                        style = MaterialTheme.typography.titleMedium,
+                        textDirection = TextDirection.Ltr,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 14.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            SoftButton(
+                text = "ارسال ایمیل به پشتیبانی",
+                onClick = onEmail,
+                icon = Icons.Rounded.Email,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Paragraph(
+                "برای گزارش خطا، پیشنهاد قابلیت جدید یا سؤال درباره کارکرد برنامه، روی دکمه بالا بزنید تا برنامه ایمیل، " +
+                    "ایمیل پشتیبانی را با موضوع آماده باز کند. اگر برنامه ایمیل روی گوشی نصب نباشد، آدرس بالا را کپی و در مرورگر باز کنید."
+            )
+        }
+        SectionCard {
+            SectionTitle("پیش از ارسال پیام")
+            Spacer(Modifier.height(8.dp))
+            Paragraph(
+                "• نسخه برنامه را ذکر کنید (نسخه فعلی: ${BuildConfig.VERSION_NAME}).\n" +
+                    "• نوع پروتکل سرور (FTP، FTPS، SFTP یا WebDAV) و متن دقیق خطا را بنویسید.\n" +
+                    "• از فرستادن رمز عبور یا کلید خصوصی سرور در متن ایمیل خودداری کنید."
+            )
+        }
+        SectionCard {
+            SectionTitle("زمان پاسخ‌گویی")
+            Spacer(Modifier.height(8.dp))
+            Paragraph(
+                "پیام‌ها معمولاً در اولین فرصت کاری بررسی می‌شوند. برای پیگیری سریع‌تر، موضوع ایمیل را کوتاه و مشخص بنویسید " +
+                    "(مثلاً «خطای اتصال SFTP» یا «پیشنهاد قابلیت جدید»)."
+            )
+        }
+    }
+}
+
+@Composable
 fun AboutScreen(onBack: () -> Unit) {
     LegalPage(
         title = "درباره DriveB",
@@ -188,7 +258,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 "نام برنامه: DriveB\n" +
                     "نسخه: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n" +
                     "سازنده: تیم DriveB\n" +
-                    "راه‌های ارتباطی: از طریق صفحه برنامه در مایکت و بازار"
+                    "پشتیبانی: mihanp20@gmail.com"
             )
         }
         SectionCard {

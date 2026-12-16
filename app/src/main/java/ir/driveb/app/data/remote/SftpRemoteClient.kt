@@ -1,5 +1,6 @@
 package ir.driveb.app.data.remote
 
+import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.Session
@@ -249,11 +250,42 @@ class SftpRemoteClient(
         val version = runCatching { session?.serverVersion }.getOrNull()
             ?.removePrefix("SSH-2.0-")?.removePrefix("SSH-1.99-")?.trim()
             ?.takeIf { it.isNotBlank() }
+        val storage = runCatching { readStorageViaDf() }.getOrNull()
         ServerInfo(
             software = version,
             security = "SSH / SFTP",
-            features = listOf("رمزنگاری کامل کانال", "SFTP")
+            features = listOf("رمزنگاری کامل کانال", "SFTP"),
+            storageTotal = storage?.first,
+            storageFree = storage?.second
         )
+    }
+
+    /**
+     * Runs `df -kP` over an SSH exec channel to read filesystem size and free space.
+     * Returns (totalBytes, freeBytes) or null when the server does not allow exec or df.
+     */
+    private fun readStorageViaDf(): Pair<Long, Long>? {
+        val activeSession = session?.takeIf { it.isConnected } ?: return null
+        val path = config.initialPath.ifBlank { "/" }.replace("'", "'\\''")
+        val exec = activeSession.openChannel("exec") as? ChannelExec ?: return null
+        try {
+            exec.setCommand("df -kP '$path' 2>/dev/null || df -kP /")
+            val input = exec.inputStream
+            exec.connect(5000)
+            val text = input.bufferedReader().use { it.readText() }
+            val line = text.lineSequence()
+                .map { it.trim() }
+                .lastOrNull { it.isNotEmpty() && !it.startsWith("Filesystem") }
+                ?: return null
+            val tokens = line.split(Regex("\\s+"))
+            if (tokens.size < 4) return null
+            val totalKb = tokens[1].toLongOrNull() ?: return null
+            val availKb = tokens[3].toLongOrNull() ?: return null
+            if (totalKb <= 0L) return null
+            return (totalKb * 1024L) to (availKb.coerceAtLeast(0L) * 1024L)
+        } finally {
+            runCatching { exec.disconnect() }
+        }
     }
 
     override suspend fun readText(path: String, maxBytes: Int): String = locked {
