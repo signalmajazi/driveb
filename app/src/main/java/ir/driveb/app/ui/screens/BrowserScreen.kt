@@ -101,6 +101,7 @@ import android.net.Uri
 import java.io.File
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -128,7 +129,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class BrowserDialog { NEW_FOLDER, NEW_FILE, RENAME, CHMOD, DELETE, MOVE_TO }
+private enum class BrowserDialog { NEW_FOLDER, NEW_FILE, RENAME, CHMOD, DELETE, MOVE_TO, URL_UPLOAD }
 
 @Composable
 fun BrowserScreen(
@@ -727,6 +728,14 @@ fun BrowserScreen(
                             uploadLauncher.launch(arrayOf("*/*"))
                         }
                     )
+                    DropdownMenuItem(
+                        text = { Text("آپلود از لینک مستقیم") },
+                        leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
+                        onClick = {
+                            fabMenu = false
+                            dialog = BrowserDialog.URL_UPLOAD
+                        }
+                    )
                 }
             }
         }
@@ -811,6 +820,14 @@ fun BrowserScreen(
             onDismiss = { dialog = null },
             onConfirm = {
                 viewModel.moveSelectedRemoteTo(it)
+                dialog = null
+            }
+        )
+        BrowserDialog.URL_UPLOAD -> UrlUploadDialog(
+            initialDir = state.remotePath,
+            onDismiss = { dialog = null },
+            onConfirm = { url, name ->
+                viewModel.uploadFromUrl(url, name)
                 dialog = null
             }
         )
@@ -1130,6 +1147,52 @@ private fun ActionButton(
             maxLines = 1
         )
     }
+}
+
+@Composable
+private fun UrlUploadDialog(
+    initialDir: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String, String) -> Unit
+) {
+    var url by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("آپلود از لینک مستقیم") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "لینک دانلود مستقیم (http یا https) را وارد کنید؛ فایل بدون ذخیره روی گوشی مستقیم داخل پوشه $initialDir روی سرور ذخیره می‌شود.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                AppTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = "لینک مستقیم فایل",
+                    leadingIcon = Icons.Rounded.Link,
+                    keyboardType = KeyboardType.Uri
+                )
+                AppTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = "نام فایل (اختیاری)"
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(url.trim(), name.trim()) },
+                enabled = url.trim().startsWith("http://", true) || url.trim().startsWith("https://", true)
+            ) {
+                Text("آپلود")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("انصراف") }
+        }
+    )
 }
 
 @Composable

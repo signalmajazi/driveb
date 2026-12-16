@@ -17,5 +17,13 @@ data class TransferTask(
     val status: TransferStatus = TransferStatus.QUEUED,
     val error: String? = null,
     val speedBps: Long = 0L,
-    val createdAt: Long = System.currentTimeMillis()
-)
+    val createdAt: Long = System.currentTimeMillis(),
+    /** When set, the upload streams this direct link instead of a local file. */
+    val sourceUrl: String = "",
+    /** Destination folder on the server for link uploads. */
+    val remoteDir: String = "",
+    /** Optional custom file name typed by the user for link uploads. */
+    val requestedName: String = ""
+) {
+    val isLinkUpload: Boolean get() = sourceUrl.isNotBlank()
+}

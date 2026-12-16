@@ -5,11 +5,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import ir.driveb.app.App
+import ir.driveb.app.BuildConfig
 import ir.driveb.app.MainActivity
 import ir.driveb.app.R
+import ir.driveb.app.data.AppSettings
 import ir.driveb.app.data.ServerRepository
 import ir.driveb.app.data.remote.ConnectionManager
 import ir.driveb.app.data.remote.RemotePaths
@@ -34,6 +38,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.coroutineContext
 
 class TransferManager(
     private val context: Context,
@@ -85,9 +90,44 @@ class TransferManager(
         return id
     }
 
+    /**
+     * Streams a direct URL (http/https) straight into [remoteDir] on the server
+     * without saving it on the phone first.
+     */
+    fun uploadFromUrl(
+        server: ServerConfig,
+        url: String,
+        remoteDir: String,
+        fileName: String = ""
+    ): Long {
+        val id = nextId.getAndIncrement()
+        val dir = RemotePaths.normalize(remoteDir.ifBlank { "/" })
+        val customName = fileName.trim()
+        val guess = customName.ifBlank { UrlUploader.nameFromUrl(url) }
+            .ifBlank { "download-${System.currentTimeMillis()}" }
+        val task = TransferTask(
+            id = id,
+            serverId = server.id,
+            serverName = server.name.ifBlank { server.host },
+            direction = TransferDirection.UPLOAD,
+            remotePath = RemotePaths.join(dir, guess),
+            localPath = "",
+            displayName = guess,
+            totalBytes = 0L,
+            status = TransferStatus.QUEUED,
+            sourceUrl = url.trim(),
+            remoteDir = dir,
+            requestedName = customName
+        )
+        _tasks.update { listOf(task) + it }
+        launchTask(id)
+        return id
+    }
+
     private fun launchTask(id: Long) {
         if (jobs[id]?.isActive == true) return
         val job = scope.launch {
+            val selfJob = coroutineContext[Job]
             semaphore.withPermit {
                 val snapshot = _tasks.value.firstOrNull { it.id == id } ?: return@withPermit
                 if (snapshot.status != TransferStatus.QUEUED && snapshot.status != TransferStatus.FAILED) {
@@ -99,6 +139,12 @@ class TransferManager(
                 try {
                     val server = repo.get(snapshot.serverId)
                         ?: throw IllegalStateException("سرور پیدا نشد")
+                    val appSettings = runCatching {
+                        (context.applicationContext as? App)?.settingsRepository?.current()
+                    }.getOrNull()
+                    if (appSettings?.wifiOnly == true && !isOnWifi()) {
+                        throw IllegalStateException("انتقال فقط روی Wi-Fi مجاز است؛ اتصال Wi-Fi را روشن کنید یا گزینه «فقط Wi-Fi» را خاموش کنید")
+                    }
                     // Each transfer prefers its own connection so several uploads run in
                     // parallel instead of waiting on the shared browsing connection.
                     val dedicated = runCatching { ConnectionManager.openDedicated(server) }.getOrNull()
@@ -106,12 +152,11 @@ class TransferManager(
                     try {
                     var lastTime = System.currentTimeMillis()
                     var lastBytes = 0L
-                    val limitKbps = runCatching {
-                        (context.applicationContext as? App)?.settingsRepository?.current()?.speedLimitKbps ?: 0
-                    }.getOrDefault(0)
+                    val limitKbps = appSettings?.speedLimitKbps ?: 0
                     val limitBps = limitKbps.toLong() * 1024L
                     val throttleStart = System.currentTimeMillis()
                     val progress: (Long) -> Unit = { done ->
+                        if (selfJob?.isActive == false) throw CancellationException("لغو شد")
                         val now = System.currentTimeMillis()
                         if (now - lastTime >= 300L) {
                             val elapsed = maxOf(1L, now - lastTime)
@@ -182,22 +227,62 @@ class TransferManager(
                                     speedBps = 0L
                                 )
                             }
+                            notifyCompletedIfNeeded(id, appSettings?.notifyOnComplete == true)
                         }
                         TransferDirection.UPLOAD -> {
-                            val source = File(snapshot.localPath)
-                            if (!source.exists()) throw IllegalStateException("فایل محلی پیدا نشد")
-                            val total = source.length()
-                            FileInputStream(source).use { input ->
-                                client.upload(snapshot.remotePath, input, total, progress)
+                            if (snapshot.isLinkUpload) {
+                                var uploaded = 0L
+                                val trackProgress: (Long) -> Unit = { done ->
+                                    uploaded = done
+                                    progress(done)
+                                }
+                                UrlUploader.open(snapshot.sourceUrl, "DriveB/${BuildConfig.VERSION_NAME}").use { source ->
+                                    val dir = snapshot.remoteDir.ifBlank {
+                                        RemotePaths.parent(snapshot.remotePath)
+                                    }
+                                    val finalName = snapshot.requestedName.ifBlank {
+                                        source.fileName.ifBlank { UrlUploader.nameFromUrl(snapshot.sourceUrl) }
+                                    }.ifBlank { snapshot.displayName }
+                                        .ifBlank { "file-${System.currentTimeMillis()}" }
+                                    val remotePath = RemotePaths.join(dir, finalName)
+                                    val expected = source.contentLength
+                                    updateTask(id) {
+                                        it.copy(
+                                            remotePath = remotePath,
+                                            displayName = finalName,
+                                            totalBytes = if (expected > 0L) expected else it.totalBytes
+                                        )
+                                    }
+                                    client.upload(remotePath, source.input, expected, trackProgress)
+                                }
+                                val total = if (uploaded > 0L) uploaded else {
+                                    _tasks.value.firstOrNull { it.id == id }?.bytesDone ?: 0L
+                                }
+                                updateTask(id) {
+                                    it.copy(
+                                        status = TransferStatus.DONE,
+                                        bytesDone = total,
+                                        totalBytes = total,
+                                        speedBps = 0L
+                                    )
+                                }
+                            } else {
+                                val source = File(snapshot.localPath)
+                                if (!source.exists()) throw IllegalStateException("فایل محلی پیدا نشد")
+                                val total = source.length()
+                                FileInputStream(source).use { input ->
+                                    client.upload(snapshot.remotePath, input, total, progress)
+                                }
+                                updateTask(id) {
+                                    it.copy(
+                                        status = TransferStatus.DONE,
+                                        bytesDone = total,
+                                        totalBytes = total,
+                                        speedBps = 0L
+                                    )
+                                }
                             }
-                            updateTask(id) {
-                                it.copy(
-                                    status = TransferStatus.DONE,
-                                    bytesDone = total,
-                                    totalBytes = total,
-                                    speedBps = 0L
-                                )
-                            }
+                            notifyCompletedIfNeeded(id, appSettings?.notifyOnComplete == true)
                         }
                     }
                     } finally {
@@ -227,6 +312,15 @@ class TransferManager(
             afterChange()
         }
         afterChange()
+    }
+
+    private fun isOnWifi(): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
     fun cancel(id: Long) {
@@ -317,5 +411,40 @@ class TransferManager(
             builder.setProgress(0, 0, true)
         }
         return builder.build()
+    }
+
+    private fun notifyCompletedIfNeeded(id: Long, enabled: Boolean) {
+        if (!enabled) return
+        val task = _tasks.value.firstOrNull { it.id == id } ?: return
+        runCatching {
+            val contentIntent = PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val isDownload = task.direction == TransferDirection.DOWNLOAD
+            val text = if (task.isLinkUpload) {
+                "آپلود از لینک کامل شد • ${task.displayName}"
+            } else {
+                "${task.displayName} • ${task.serverName}"
+            }
+            val notification = NotificationCompat.Builder(context, App.CHANNEL_COMPLETED)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(if (isDownload) "دانلود کامل شد" else "آپلود کامل شد")
+                .setContentText(text)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(contentIntent)
+                .build()
+            NotificationManagerCompat.from(context).notify(
+                COMPLETED_NOTIF_BASE + (task.id % 10000L).toInt(),
+                notification
+            )
+        }
+    }
+
+    companion object {
+        private const val COMPLETED_NOTIF_BASE = 5000
     }
 }

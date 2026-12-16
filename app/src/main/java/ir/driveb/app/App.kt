@@ -39,12 +39,22 @@ class App : Application() {
                 description = getString(R.string.channel_transfers_desc)
                 setShowBadge(false)
             }
+            val completed = NotificationChannel(
+                CHANNEL_COMPLETED,
+                getString(R.string.channel_completed),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = getString(R.string.channel_completed_desc)
+                setShowBadge(false)
+            }
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
+            manager.createNotificationChannel(completed)
         }
     }
 
     companion object {
         const val CHANNEL_TRANSFERS = "transfers"
+        const val CHANNEL_COMPLETED = "transfers_completed"
     }
 }

@@ -24,7 +24,13 @@ data class AppSettings(
     val gridView: Boolean = false,
     val sortAscending: Boolean = true,
     /** 0 means unlimited, otherwise KB/s applied to every transfer. */
-    val speedLimitKbps: Int = 0
+    val speedLimitKbps: Int = 0,
+    /** Accent palette key: blue | teal | violet | green */
+    val accent: String = "blue",
+    /** Only run transfers while connected to an unmetered (Wi-Fi) network. */
+    val wifiOnly: Boolean = false,
+    /** Show a notification when a transfer finishes. */
+    val notifyOnComplete: Boolean = true
 )
 
 private val Context.dataStore by preferencesDataStore(name = "driveb_settings")
@@ -42,6 +48,9 @@ class SettingsRepository(private val context: Context) {
         val sortAsc = booleanPreferencesKey("sort_asc")
         val speedLimit = intPreferencesKey("speed_limit_kbps")
         val bookmarks = stringPreferencesKey("folder_bookmarks")
+        val accent = stringPreferencesKey("accent_palette")
+        val wifiOnly = booleanPreferencesKey("wifi_only")
+        val notifyComplete = booleanPreferencesKey("notify_complete")
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -56,7 +65,10 @@ class SettingsRepository(private val context: Context) {
             showHidden = prefs[Keys.showHidden] ?: false,
             gridView = prefs[Keys.gridView] ?: false,
             sortAscending = prefs[Keys.sortAsc] ?: true,
-            speedLimitKbps = prefs[Keys.speedLimit] ?: 0
+            speedLimitKbps = prefs[Keys.speedLimit] ?: 0,
+            accent = prefs[Keys.accent] ?: "blue",
+            wifiOnly = prefs[Keys.wifiOnly] ?: false,
+            notifyOnComplete = prefs[Keys.notifyComplete] ?: true
         )
     }
 
@@ -75,6 +87,9 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.gridView] = next.gridView
             prefs[Keys.sortAsc] = next.sortAscending
             prefs[Keys.speedLimit] = next.speedLimitKbps
+            prefs[Keys.accent] = next.accent
+            prefs[Keys.wifiOnly] = next.wifiOnly
+            prefs[Keys.notifyComplete] = next.notifyOnComplete
         }
     }
 

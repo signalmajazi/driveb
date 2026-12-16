@@ -972,6 +972,19 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         return count
     }
 
+    /** Streams a direct http(s) link straight into the current server folder. */
+    fun uploadFromUrl(url: String, fileName: String) {
+        val server = _state.value.server ?: return
+        val clean = url.trim()
+        if (!clean.startsWith("http://", true) && !clean.startsWith("https://", true)) {
+            _state.update { it.copy(error = "لینک باید با http:// یا https:// شروع شود") }
+            return
+        }
+        transferManager.uploadFromUrl(server, clean, _state.value.remotePath, fileName)
+        remoteCache.clear()
+        _state.update { it.copy(message = "آپلود از لینک به صف اضافه شد") }
+    }
+
     fun uploadExternalFiles(files: List<File>) {
         val server = _state.value.server ?: return
         if (files.isEmpty()) return
