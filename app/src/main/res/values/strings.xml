@@ -3,4 +3,6 @@
     <string name="app_name">DriveB</string>
     <string name="channel_transfers">Transfers</string>
     <string name="channel_transfers_desc">Upload and download progress</string>
+    <string name="channel_completed">Transfer finished</string>
+    <string name="channel_completed_desc">Notification when a transfer is completed</string>
 </resources>

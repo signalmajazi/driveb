@@ -95,7 +95,7 @@ class MainActivity : FragmentActivity() {
                 "dark" -> true
                 else -> isSystemInDarkTheme()
             }
-            DriveBTheme(darkTheme = darkTheme) {
+            DriveBTheme(darkTheme = darkTheme, accentKey = settings.accent) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     AppRoot(app = app, settings = settings, darkTheme = darkTheme)
                 }

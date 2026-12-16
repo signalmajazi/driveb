@@ -1,6 +1,5 @@
 package ir.driveb.app.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -8,6 +7,11 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -15,27 +19,111 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val Teal = Color(0xFF12A594)
-val TealDark = Color(0xFF0C8A7C)
-val Blue = Color(0xFF2176E0)
-val TealSoft = Color(0xFFDDF4F0)
-val TealSoftDark = Color(0xFF10393B)
+/** Selectable accent colour palettes (تنظیمات ← ظاهر برنامه). */
+@Immutable
+data class DriveBPalette(
+    val key: String,
+    val label: String,
+    val primary: Color,
+    val primaryDark: Color,
+    val primaryBright: Color,
+    val soft: Color,
+    val softDark: Color,
+    val secondary: Color,
+    val gradientStart: Color,
+    val gradientEnd: Color
+)
+
+val AccentPalettes = listOf(
+    DriveBPalette(
+        key = "blue",
+        label = "آبی",
+        primary = Color(0xFF1455E7),
+        primaryDark = Color(0xFF0F43BC),
+        primaryBright = Color(0xFF6FA6FF),
+        soft = Color(0xFFDCE8FF),
+        softDark = Color(0xFF132C5C),
+        secondary = Color(0xFF0EA5A5),
+        gradientStart = Color(0xFF2E74F5),
+        gradientEnd = Color(0xFF1046CC)
+    ),
+    DriveBPalette(
+        key = "teal",
+        label = "فیروزه‌ای",
+        primary = Color(0xFF12A594),
+        primaryDark = Color(0xFF0C8A7C),
+        primaryBright = Color(0xFF2DD4BF),
+        soft = Color(0xFFDDF4F0),
+        softDark = Color(0xFF10393B),
+        secondary = Color(0xFF2176E0),
+        gradientStart = Color(0xFF16A79B),
+        gradientEnd = Color(0xFF2176E0)
+    ),
+    DriveBPalette(
+        key = "violet",
+        label = "بنفش",
+        primary = Color(0xFF7C3AED),
+        primaryDark = Color(0xFF6225C9),
+        primaryBright = Color(0xFFA78BFA),
+        soft = Color(0xFFEBE2FF),
+        softDark = Color(0xFF2A1A4A),
+        secondary = Color(0xFF0EA5A5),
+        gradientStart = Color(0xFF8B5CF6),
+        gradientEnd = Color(0xFF5B21B6)
+    ),
+    DriveBPalette(
+        key = "green",
+        label = "سبز",
+        primary = Color(0xFF0E9F62),
+        primaryDark = Color(0xFF0A7D4C),
+        primaryBright = Color(0xFF4ADE9B),
+        soft = Color(0xFFDDF6E8),
+        softDark = Color(0xFF10351F),
+        secondary = Color(0xFF2176E0),
+        gradientStart = Color(0xFF22B36B),
+        gradientEnd = Color(0xFF0E7C52)
+    )
+)
+
+fun paletteFor(key: String): DriveBPalette =
+    AccentPalettes.firstOrNull { it.key == key } ?: AccentPalettes.first()
+
+val LocalPalette = staticCompositionLocalOf { AccentPalettes.first() }
+
+/** Accent-aware colour shortcuts used across the UI. */
+val Teal: Color
+    @Composable @ReadOnlyComposable get() = LocalPalette.current.primary
+
+val TealDark: Color
+    @Composable @ReadOnlyComposable get() = LocalPalette.current.primaryDark
+
+val TealSoft: Color
+    @Composable @ReadOnlyComposable get() = LocalPalette.current.soft
+
+val BrandGradient: Brush
+    @Composable get() = Brush.linearGradient(
+        listOf(LocalPalette.current.gradientStart, LocalPalette.current.gradientEnd)
+    )
+
+val HeaderGradientLight: Brush
+    @Composable get() = Brush.verticalGradient(
+        listOf(LocalPalette.current.soft, Color(0xFFECF2FB), Color(0xFFF4F7FC))
+    )
+
+val HeaderGradientDark: Brush
+    @Composable get() = Brush.verticalGradient(
+        listOf(LocalPalette.current.softDark, Color(0xFF101D30), Color(0xFF0B1220))
+    )
+
 val MintCard = Color(0xFFF4F8FC)
+val Blue = Color(0xFF2176E0)
 
-val BrandGradient = Brush.linearGradient(listOf(Color(0xFF16A79B), Color(0xFF2176E0)))
-val HeaderGradientLight = Brush.verticalGradient(
-    listOf(Color(0xFFE4F3F4), Color(0xFFECF2FB), Color(0xFFF4F7FC))
-)
-val HeaderGradientDark = Brush.verticalGradient(
-    listOf(Color(0xFF0F2A2E), Color(0xFF101D30), Color(0xFF0B1220))
-)
-
-private val LightColors = lightColorScheme(
-    primary = Teal,
+private fun lightScheme(palette: DriveBPalette) = lightColorScheme(
+    primary = palette.primary,
     onPrimary = Color.White,
-    primaryContainer = TealSoft,
-    onPrimaryContainer = Color(0xFF064E4E),
-    secondary = Blue,
+    primaryContainer = palette.soft,
+    onPrimaryContainer = palette.primaryDark,
+    secondary = palette.secondary,
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFDCE7FF),
     onSecondaryContainer = Color(0xFF12306B),
@@ -54,11 +142,11 @@ private val LightColors = lightColorScheme(
     onErrorContainer = Color(0xFF7F1D1D)
 )
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFF2DD4BF),
+private fun darkScheme(palette: DriveBPalette) = darkColorScheme(
+    primary = palette.primaryBright,
     onPrimary = Color(0xFF042F2E),
-    primaryContainer = TealSoftDark,
-    onPrimaryContainer = Color(0xFF99F6E4),
+    primaryContainer = palette.softDark,
+    onPrimaryContainer = palette.soft,
     secondary = Color(0xFF60A5FA),
     onSecondary = Color(0xFF0B1F45),
     secondaryContainer = Color(0xFF1B2F55),
@@ -99,11 +187,21 @@ private val AppTypography = Typography(
 )
 
 @Composable
-fun DriveBTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        shapes = AppShapes,
-        typography = AppTypography,
-        content = content
-    )
+fun DriveBTheme(
+    darkTheme: Boolean = androidx.compose.foundation.isSystemInDarkTheme(),
+    accentKey: String = "blue",
+    content: @Composable () -> Unit
+) {
+    val palette = remember(accentKey) { paletteFor(accentKey) }
+    val colors = remember(palette, darkTheme) {
+        if (darkTheme) darkScheme(palette) else lightScheme(palette)
+    }
+    CompositionLocalProvider(LocalPalette provides palette) {
+        MaterialTheme(
+            colorScheme = colors,
+            shapes = AppShapes,
+            typography = AppTypography,
+            content = content
+        )
+    }
 }
