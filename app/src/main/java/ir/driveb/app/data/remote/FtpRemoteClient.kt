@@ -74,7 +74,7 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
         ftp.setDataTimeout(60000)
         // Larger TCP buffers + keep-alive give noticeably higher throughput on long transfers.
         runCatching { ftp.setSendDataSocketBufferSize(512 * 1024) }
-        runCatching { ftp.setReceiveDataSocketBufferSize(512 * 1024) }
+        runCatching { ftp.setReceiveBufferSize(512 * 1024) }
         runCatching { ftp.setControlKeepAliveTimeout(java.time.Duration.ofSeconds(20)) }
         knownDirs.clear()
         if (config.passive) ftp.enterLocalPassiveMode() else ftp.enterLocalActiveMode()
@@ -263,11 +263,13 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
             } else null
         }.getOrNull()
         val features = runCatching {
-            val enumeration = ftp.features() ?: return@runCatching emptyList<String>()
-            java.util.Collections.list(enumeration)
-                .map { it.trim().substringBefore(' ') }
-                .filter { it.isNotBlank() }
-                .distinct()
+            if (FTPReply.isPositiveCompletion(ftp.sendCommand("FEAT"))) {
+                ftp.replyStrings
+                    ?.map { line -> line.trim().substringBefore(' ') }
+                    ?.filter { token -> token.isNotBlank() && !token.startsWith("211") && !token.startsWith("200") }
+                    ?.distinct()
+                    ?: emptyList()
+            } else emptyList()
         }.getOrNull().orEmpty()
         ServerInfo(
             software = greeting,
