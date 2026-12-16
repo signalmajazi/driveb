@@ -2,6 +2,7 @@ package ir.driveb.app.data.remote
 
 import ir.driveb.app.model.ProtocolType
 import ir.driveb.app.model.ServerConfig
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,7 +29,11 @@ object ConnectionManager {
     private val tempCounter = java.util.concurrent.atomic.AtomicLong(-1L)
     private var keyDir: java.io.File = java.io.File(System.getProperty("java.io.tmpdir") ?: "/tmp", "ftpkeys")
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ ->
+            // A failed stats refresh must never crash the app.
+        }
+    )
 
     private val _stats = MutableStateFlow<Map<Long, ConnectionStats>>(emptyMap())
     /** Connected servers keyed by server id; drives the "connected server" card on the home screen. */

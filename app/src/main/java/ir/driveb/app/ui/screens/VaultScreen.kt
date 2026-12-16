@@ -59,7 +59,15 @@ import kotlinx.coroutines.withContext
 fun VaultScreen(onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var entries by remember { mutableStateOf(VaultManager.list(context)) }
+    var entries by remember {
+        mutableStateOf(
+            try {
+                VaultManager.list(context)
+            } catch (e: Exception) {
+                emptyList<VaultItem>()
+            }
+        )
+    }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
@@ -86,7 +94,11 @@ fun VaultScreen(onBack: (() -> Unit)? = null) {
                     }
                     count
                 }
-                entries = VaultManager.list(context)
+                entries = try {
+                    VaultManager.list(context)
+                } catch (e: Exception) {
+                    entries
+                }
                 busy = false
                 message = if (imported > 0) "$imported فایل رمزنگاری و ذخیره شد" else "افزودن فایل ناموفق بود"
             }
@@ -178,9 +190,16 @@ fun VaultScreen(onBack: (() -> Unit)? = null) {
                         },
                         onDelete = {
                             scope.launch {
-                                withContext(Dispatchers.IO) { VaultManager.delete(item) }
-                                entries = VaultManager.list(context)
-                                message = "فایل از گاوصندوق حذف شد"
+                                val deleted = withContext(Dispatchers.IO) {
+                                    runCatching { VaultManager.delete(item) }.isSuccess
+                                }
+                                entries = try {
+                                    VaultManager.list(context)
+                                } catch (e: Exception) {
+                                    entries
+                                }
+                                message = if (deleted) "فایل از گاوصندوق حذف شد"
+                                else "حذف فایل ناموفق بود"
                             }
                         }
                     )

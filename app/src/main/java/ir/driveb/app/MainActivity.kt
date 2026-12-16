@@ -129,6 +129,8 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
     val lockActive = settings.lockEnabled && settings.pinHash.isNotBlank()
     var locked by remember { mutableStateOf(false) }
     var lockInitialized by remember { mutableStateOf(false) }
+    var biometricBusy by remember { mutableStateOf(false) }
+    var biometricError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(lockActive) {
         if (!lockInitialized) {
@@ -151,6 +153,7 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
                         val timeout = settings.autoLockMinutes * 60_000L
                         if (timeout <= 0L || System.currentTimeMillis() - backgroundAt >= timeout) {
                             locked = true
+                            biometricError = null
                         }
                     }
                     backgroundAt = 0L
@@ -165,15 +168,33 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
     if (locked) {
         LockScreen(
             biometricEnabled = settings.biometricEnabled,
+            biometricError = biometricError,
             onBiometric = {
-                promptBiometric(
-                    activity = activity,
-                    onSuccess = { locked = false },
-                    onError = { /* keep locked */ }
-                )
+                if (!biometricBusy) {
+                    biometricBusy = true
+                    biometricError = null
+                    promptBiometric(
+                        activity = activity,
+                        onSuccess = {
+                            biometricBusy = false
+                            biometricError = null
+                            backgroundAt = 0L
+                            locked = false
+                        },
+                        onError = { code, message ->
+                            biometricBusy = false
+                            biometricError = biometricErrorMessage(code, message)
+                        }
+                    )
+                }
             },
             onVerifyPin = { pin -> PinHasher.verify(pin, settings.pinHash) },
-            onUnlocked = { locked = false }
+            onUnlocked = {
+                backgroundAt = 0L
+                biometricBusy = false
+                biometricError = null
+                locked = false
+            }
         )
         return
     }
@@ -401,17 +422,41 @@ private enum class AppTab(val label: String, val icon: ImageVector) {
     SETTINGS("تنظیمات", Icons.Rounded.Settings)
 }
 
+/** Same authenticator set used by Settings and the lock screen prompt (all biometrics). */
+private val BIOMETRIC_AUTHENTICATORS: Int =
+    BiometricManager.Authenticators.BIOMETRIC_STRONG or
+        BiometricManager.Authenticators.BIOMETRIC_WEAK
+
+private const val BIOMETRIC_ERROR_UNAVAILABLE = -100
+
+private fun biometricErrorMessage(code: Int, fallback: String): String? = when (code) {
+    // Dismissing the prompt is not an error; the PIN keypad stays available.
+    BiometricPrompt.ERROR_USER_CANCELED,
+    BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+    BiometricPrompt.ERROR_CANCELED -> null
+    BiometricPrompt.ERROR_LOCKOUT ->
+        "حسگر اثر انگشت موقتاً قفل شده؛ از رمز ۴ رقمی استفاده کنید"
+    BiometricPrompt.ERROR_LOCKOUT_PERMANENT ->
+        "ورود با اثر انگشت قفل شده؛ ابتدا با رمز دستگاه باز کنید"
+    BiometricPrompt.ERROR_HW_UNAVAILABLE,
+    BiometricPrompt.ERROR_HW_NOT_PRESENT,
+    BiometricPrompt.ERROR_NO_BIOMETRICS ->
+        "اثر انگشت در این دستگاه فعال نیست؛ از رمز ۴ رقمی استفاده کنید"
+    else -> fallback.ifBlank { "ورود با اثر انگشت ناموفق بود؛ دوباره تلاش کنید" }
+}
+
 private fun promptBiometric(
     activity: FragmentActivity,
     onSuccess: () -> Unit,
-    onError: (String) -> Unit
+    onError: (Int, String) -> Unit
 ) {
-    val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-        BiometricManager.Authenticators.DEVICE_CREDENTIAL
     val available = BiometricManager.from(activity)
-        .canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+        .canAuthenticate(BIOMETRIC_AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
     if (!available) {
-        onError("اثر انگشت در دسترس نیست")
+        onError(
+            BIOMETRIC_ERROR_UNAVAILABLE,
+            "اثر انگشت در این دستگاه فعال نیست؛ از رمز ۴ رقمی استفاده کنید"
+        )
         return
     }
     val executor = ContextCompat.getMainExecutor(activity)
@@ -424,14 +469,22 @@ private fun promptBiometric(
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                onError(errString.toString())
+                onError(errorCode, errString.toString())
             }
         }
     )
     val info = BiometricPrompt.PromptInfo.Builder()
         .setTitle("قفل برنامه")
-        .setSubtitle("برای ورود، هویت خود را تأیید کنید")
-        .setAllowedAuthenticators(authenticators)
+        .setSubtitle("برای ورود، اثر انگشت خود را بزنید یا رمز ۴ رقمی را وارد کنید")
+        .setNegativeButtonText("ورود با رمز")
+        .setAllowedAuthenticators(BIOMETRIC_AUTHENTICATORS)
         .build()
-    prompt.authenticate(info)
+    try {
+        prompt.authenticate(info)
+    } catch (e: Exception) {
+        onError(
+            BIOMETRIC_ERROR_UNAVAILABLE,
+            "نمایش اثر انگشت ممکن نشد؛ از رمز ۴ رقمی استفاده کنید"
+        )
+    }
 }

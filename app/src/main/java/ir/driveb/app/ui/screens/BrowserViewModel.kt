@@ -146,31 +146,37 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         serverId = id
         initialized = true
         viewModelScope.launch {
-            val settings = settingsRepo.current()
-            val localDir = LocalStorage.downloadDir(app)
-            val server = repo.get(id)
-            if (server == null) {
-                _state.update { it.copy(error = "سرور پیدا نشد") }
-                return@launch
+            try {
+                val settings = settingsRepo.current()
+                val localDir = withContext(Dispatchers.IO) { LocalStorage.downloadDir(app) }
+                val server = repo.get(id)
+                if (server == null) {
+                    _state.update { it.copy(error = "سرور پیدا نشد") }
+                    return@launch
+                }
+                val bookmarks = runCatching { settingsRepo.bookmarks()[id] ?: emptyList() }.getOrDefault(emptyList())
+                rememberLastPath = settings.rememberLastPath
+                val restoredPath = if (settings.rememberLastPath) {
+                    runCatching { settingsRepo.lastPaths()[id] }.getOrNull()
+                } else null
+                _state.value = BrowserUiState(
+                    server = server,
+                    pane = BrowserPane.REMOTE,
+                    remotePath = restoredPath?.takeIf { it.isNotBlank() } ?: server.initialPath.ifBlank { "/" },
+                    localPath = localDir.absolutePath,
+                    localRoot = localDir.absolutePath,
+                    showHidden = settings.showHidden,
+                    sortAscending = settings.sortAscending,
+                    showGrid = settings.gridView,
+                    bookmarks = bookmarks
+                )
+                loadLocalInternal()
+                loadRemoteInternal(showBusy = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message ?: "خطا در باز کردن سرور") }
             }
-            val bookmarks = runCatching { settingsRepo.bookmarks()[id] ?: emptyList() }.getOrDefault(emptyList())
-            rememberLastPath = settings.rememberLastPath
-            val restoredPath = if (settings.rememberLastPath) {
-                runCatching { settingsRepo.lastPaths()[id] }.getOrNull()
-            } else null
-            _state.value = BrowserUiState(
-                server = server,
-                pane = BrowserPane.REMOTE,
-                remotePath = restoredPath?.takeIf { it.isNotBlank() } ?: server.initialPath.ifBlank { "/" },
-                localPath = localDir.absolutePath,
-                localRoot = localDir.absolutePath,
-                showHidden = settings.showHidden,
-                sortAscending = settings.sortAscending,
-                showGrid = settings.gridView,
-                bookmarks = bookmarks
-            )
-            loadLocalInternal()
-            loadRemoteInternal(showBusy = true)
         }
     }
 
@@ -222,14 +228,24 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         viewModelScope.launch {
-            settingsRepo.update { it.copy(sortAscending = asc) }
+            try {
+                settingsRepo.update { it.copy(sortAscending = asc) }
+            } catch (e: Exception) {
+                // Preferences failure must not crash the browser.
+            }
         }
     }
 
     fun toggleGrid() {
         val next = !_state.value.showGrid
         _state.update { it.copy(showGrid = next) }
-        viewModelScope.launch { settingsRepo.update { it.copy(gridView = next) } }
+        viewModelScope.launch {
+            try {
+                settingsRepo.update { it.copy(gridView = next) }
+            } catch (e: Exception) {
+                // Preferences failure must not crash the browser.
+            }
+        }
     }
 
     // ---------- Loading ----------
@@ -325,15 +341,22 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun loadLocalInternal() {
-        val s = _state.value
-        val dir = File(s.localPath)
-        if (!dir.exists()) dir.mkdirs()
-        val items = LocalStorage.list(dir, s.showHidden)
-        _state.update {
-            it.copy(
-                localFiles = sortLocal(items, it.sortBy, it.sortAscending),
-                selected = emptySet()
-            )
+        val snapshot = _state.value
+        // Folder listing touches the disk, so keep it off the main thread.
+        viewModelScope.launch {
+            val items = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(snapshot.localPath)
+                    if (!dir.exists()) dir.mkdirs()
+                    LocalStorage.list(dir, snapshot.showHidden)
+                }.getOrDefault(emptyList())
+            }
+            _state.update {
+                it.copy(
+                    localFiles = sortLocal(items, it.sortBy, it.sortAscending),
+                    selected = emptySet()
+                )
+            }
         }
     }
 
@@ -556,8 +579,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
         val path = s.remotePath.ifBlank { "/" }
         viewModelScope.launch {
-            val added = settingsRepo.toggleBookmark(serverId, path)
-            val list = settingsRepo.bookmarks()[serverId] ?: emptyList()
+            val added = try {
+                settingsRepo.toggleBookmark(serverId, path)
+            } catch (e: Exception) {
+                false
+            }
+            val list = try {
+                settingsRepo.bookmarks()[serverId] ?: emptyList()
+            } catch (e: Exception) {
+                _state.value.bookmarks
+            }
             _state.update {
                 it.copy(
                     bookmarks = list,
@@ -569,8 +600,16 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun removeBookmark(path: String) {
         viewModelScope.launch {
-            settingsRepo.removeBookmark(serverId, path)
-            val list = settingsRepo.bookmarks()[serverId] ?: emptyList()
+            try {
+                settingsRepo.removeBookmark(serverId, path)
+            } catch (e: Exception) {
+                // Ignore storage failure.
+            }
+            val list = try {
+                settingsRepo.bookmarks()[serverId] ?: emptyList()
+            } catch (e: Exception) {
+                _state.value.bookmarks
+            }
             _state.update { it.copy(bookmarks = list, message = "بوک‌مارک حذف شد") }
         }
     }
@@ -963,18 +1002,26 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val items = selectedLocal()
         if (items.isEmpty()) return
         val remoteTarget = _state.value.remotePath
-        var count = 0
-        for (item in items) {
-            val f = File(item.path)
-            if (f.isDirectory) {
-                count += enqueueLocalDirectoryUpload(server, f, RemotePaths.join(remoteTarget, f.name))
-            } else if (f.isFile) {
-                transferManager.upload(server, f, remoteTarget)
-                count++
+        viewModelScope.launch {
+            try {
+                var count = 0
+                withContext(Dispatchers.IO) {
+                    for (item in items) {
+                        val f = File(item.path)
+                        if (f.isDirectory) {
+                            count += enqueueLocalDirectoryUpload(server, f, RemotePaths.join(remoteTarget, f.name))
+                        } else if (f.isFile) {
+                            transferManager.upload(server, f, remoteTarget)
+                            count++
+                        }
+                    }
+                }
+                remoteCache.clear()
+                _state.update { it.copy(selected = emptySet(), message = "$count فایل به صف آپلود اضافه شد") }
+            } catch (e: Exception) {
+                _state.update { it.copy(message = e.message ?: "خطا در آپلود") }
             }
         }
-        remoteCache.clear()
-        _state.update { it.copy(selected = emptySet(), message = "$count فایل به صف آپلود اضافه شد") }
     }
 
     private fun enqueueLocalDirectoryUpload(server: ServerConfig, dir: File, remoteDir: String): Int {
@@ -1045,7 +1092,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val items = selectedLocal()
             viewModelScope.launch {
                 withContext(Dispatchers.IO) {
-                    items.forEach { LocalStorage.deleteRecursive(File(it.path)) }
+                    items.forEach {
+                        runCatching { LocalStorage.deleteRecursive(File(it.path)) }
+                    }
                 }
                 _state.update {
                     it.copy(selected = emptySet(), message = "${items.size} مورد حذف شد")

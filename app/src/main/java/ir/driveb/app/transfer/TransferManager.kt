@@ -20,6 +20,7 @@ import ir.driveb.app.data.remote.RemotePaths
 import ir.driveb.app.model.ServerConfig
 import ir.driveb.app.util.Format
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,7 +44,11 @@ class TransferManager(
     private val context: Context,
     private val repo: ServerRepository
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ ->
+            // Background transfer failures must never bring down the app.
+        }
+    )
     private val _tasks = MutableStateFlow<List<TransferTask>>(emptyList())
     val tasks: StateFlow<List<TransferTask>> = _tasks.asStateFlow()
 

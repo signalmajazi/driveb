@@ -56,7 +56,13 @@ class ServersViewModel(app: Application) : AndroidViewModel(app) {
                 TestState(result = result.exceptionOrNull()?.message ?: "خطای ناشناخته", ok = false)
             }
             _tests.update { it + (server.id to state) }
-            if (state.ok) repo.touch(server.id)
+            if (state.ok) {
+                try {
+                    repo.touch(server.id)
+                } catch (e: Exception) {
+                    // Saving the last connection time is optional.
+                }
+            }
         }
     }
 
@@ -74,7 +80,15 @@ class ServersViewModel(app: Application) : AndroidViewModel(app) {
                     name = config.name.ifBlank { config.host },
                     lastConnectedAt = System.currentTimeMillis()
                 )
-                val id = repo.save(saved)
+                val id = try {
+                    repo.save(saved)
+                } catch (e: Exception) {
+                    _quickConnect.value = TestState(
+                        result = "ذخیره سرور ناموفق بود",
+                        ok = false
+                    )
+                    return@launch
+                }
                 _quickConnect.value = TestState(result = "اتصال موفق بود ✓", ok = true)
                 onSuccess(id)
             } else {
@@ -87,17 +101,37 @@ class ServersViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleFavorite(server: ServerConfig) {
-        viewModelScope.launch { repo.setFavorite(server.id, !server.favorite) }
+        viewModelScope.launch {
+            try {
+                repo.setFavorite(server.id, !server.favorite)
+            } catch (e: Exception) {
+                // Database failure must not crash the app.
+            }
+        }
     }
 
     fun delete(server: ServerConfig) {
         viewModelScope.launch {
-            ConnectionManager.disconnect(server.id)
-            repo.delete(server.id)
+            try {
+                ConnectionManager.disconnect(server.id)
+            } catch (e: Exception) {
+                // Ignore disconnect failures.
+            }
+            try {
+                repo.delete(server.id)
+            } catch (e: Exception) {
+                // Database failure must not crash the app.
+            }
         }
     }
 
     fun disconnect(server: ServerConfig) {
-        viewModelScope.launch { ConnectionManager.disconnect(server.id) }
+        viewModelScope.launch {
+            try {
+                ConnectionManager.disconnect(server.id)
+            } catch (e: Exception) {
+                // Ignore disconnect failures.
+            }
+        }
     }
 }

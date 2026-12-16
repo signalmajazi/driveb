@@ -47,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,12 +92,11 @@ fun SettingsScreen() {
     val servers by app.serverRepository.servers.collectAsStateWithLifecycle(initialValue = emptyList())
     val connections by ConnectionManager.stats.collectAsStateWithLifecycle(initialValue = emptyMap())
 
-    val biometricAvailable = remember {
-        BiometricManager.from(context).canAuthenticate(
-            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.BIOMETRIC_WEAK
-        ) == BiometricManager.BIOMETRIC_SUCCESS
-    }
+    // Keep the exact same authenticator set as the lock screen prompt.
+    val biometricAvailable = BiometricManager.from(context).canAuthenticate(
+        BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
+    ) == BiometricManager.BIOMETRIC_SUCCESS
 
     var pinDialog by remember { mutableStateOf(false) }
     var showVault by remember { mutableStateOf(false) }
@@ -107,7 +107,13 @@ fun SettingsScreen() {
     val json = remember { Json { ignoreUnknownKeys = true; encodeDefaults = true } }
 
     fun update(transform: (AppSettings) -> AppSettings) {
-        scope.launch { app.settingsRepository.update(transform) }
+        scope.launch {
+            try {
+                app.settingsRepository.update(transform)
+            } catch (e: Exception) {
+                // Settings write failures must not crash the app.
+            }
+        }
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -171,11 +177,25 @@ fun SettingsScreen() {
     }
 
     val downloadDir = remember { LocalStorage.downloadDir(context) }
-    val usedBytes = remember(downloadDir) {
-        downloadDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-    }
-    val savedFiles = remember(downloadDir) {
-        downloadDir.walkTopDown().count { it.isFile }
+    var usedBytes by remember { mutableStateOf(0L) }
+    var savedFiles by remember { mutableStateOf(0) }
+    // Scan the download folder off the main thread; a large folder must not freeze the UI.
+    LaunchedEffect(downloadDir) {
+        val stats = withContext(Dispatchers.IO) {
+            runCatching {
+                var bytes = 0L
+                var count = 0
+                downloadDir.walkTopDown().forEach { file ->
+                    if (file.isFile) {
+                        bytes += file.length()
+                        count++
+                    }
+                }
+                bytes to count
+            }.getOrDefault(0L to 0)
+        }
+        usedBytes = stats.first
+        savedFiles = stats.second
     }
 
     // A connected server that reports filesystem capacity is shown at the top of the
@@ -329,7 +349,11 @@ fun SettingsScreen() {
                         icon = Icons.Rounded.DeleteSweep,
                         onClick = {
                             scope.launch {
-                                app.settingsRepository.clearLastPaths()
+                                try {
+                                    app.settingsRepository.clearLastPaths()
+                                } catch (e: Exception) {
+                                    // Ignore storage failures.
+                                }
                                 message = "مسیرهای ذخیره‌شده پاک شد"
                             }
                         },
@@ -392,7 +416,7 @@ fun SettingsScreen() {
                 if (settings.lockEnabled && settings.pinHash.isNotBlank()) {
                     SwitchRow(
                         title = "ورود با اثر انگشت",
-                        subtitle = if (biometricAvailable) "حسگر اثر انگشت یا قفل صفحه"
+                        subtitle = if (biometricAvailable) "ورود با اثر انگشت یا چهره دستگاه"
                         else "این دستگاه حسگر اثر انگشت فعال ندارد",
                         checked = settings.biometricEnabled && biometricAvailable,
                         enabled = biometricAvailable,
@@ -585,11 +609,19 @@ fun SettingsScreen() {
             hasExisting = settings.pinHash.isNotBlank(),
             onDismiss = { pinDialog = false },
             onConfirm = { pin ->
-                update {
-                    it.copy(
+                // Saving or changing the PIN must not switch off fingerprint unlock.
+                // The first time the app lock is set up, fingerprint unlock is enabled
+                // automatically when the device supports it.
+                update { current ->
+                    val enablingLock = !current.lockEnabled || current.pinHash.isBlank()
+                    current.copy(
                         lockEnabled = true,
                         pinHash = PinHasher.hash(pin),
-                        biometricEnabled = it.biometricEnabled && biometricAvailable
+                        biometricEnabled = if (enablingLock && biometricAvailable) {
+                            true
+                        } else {
+                            current.biometricEnabled
+                        }
                     )
                 }
                 pinDialog = false

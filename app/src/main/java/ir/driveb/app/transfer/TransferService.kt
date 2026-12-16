@@ -17,13 +17,20 @@ import ir.driveb.app.R
 class TransferService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = buildBaseNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIF_ID, notification)
+        // Never let a restricted/blocked foreground start crash the whole app:
+        // if startForeground fails, stop the service quietly.
+        return try {
+            val notification = buildBaseNotification()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                startForeground(NOTIF_ID, notification)
+            }
+            START_NOT_STICKY
+        } catch (t: Throwable) {
+            runCatching { stopSelf() }
+            START_NOT_STICKY
         }
-        return START_NOT_STICKY
     }
 
     private fun buildBaseNotification(): Notification {

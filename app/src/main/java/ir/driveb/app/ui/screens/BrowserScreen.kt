@@ -130,6 +130,7 @@ import ir.driveb.app.util.isAudioFile
 import ir.driveb.app.util.isImageFile
 import ir.driveb.app.util.isTextFile
 import ir.driveb.app.util.isVideoFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -164,11 +165,17 @@ fun BrowserScreen(
     ) { uris ->
         if (uris.isNotEmpty()) {
             scope.launch {
-                val tempDir = LocalStorage.tempDir(context)
-                val files = withContext(Dispatchers.IO) {
-                    uris.mapNotNull { LocalStorage.copyUriToFile(context, it, tempDir) }
+                try {
+                    val tempDir = LocalStorage.tempDir(context)
+                    val files = withContext(Dispatchers.IO) {
+                        uris.mapNotNull { LocalStorage.copyUriToFile(context, it, tempDir) }
+                    }
+                    viewModel.uploadExternalFiles(files)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Reading the picked file failed; keep the app alive.
                 }
-                viewModel.uploadExternalFiles(files)
             }
         }
     }

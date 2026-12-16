@@ -27,6 +27,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,18 +42,49 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import ir.driveb.app.ui.theme.BrandGradient
 import ir.driveb.app.ui.theme.Teal
 
 @Composable
 fun LockScreen(
     biometricEnabled: Boolean,
+    biometricError: String? = null,
     onBiometric: () -> Unit,
     onVerifyPin: (String) -> Boolean,
     onUnlocked: () -> Unit
 ) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
+
+    // Show the fingerprint prompt automatically as soon as the lock screen is visible.
+    // It runs once per lock (so cancelling the prompt never re-opens it in a loop).
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var autoPromptDone by remember { mutableStateOf(false) }
+    LaunchedEffect(biometricEnabled) {
+        if (biometricEnabled && !autoPromptDone &&
+            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        ) {
+            autoPromptDone = true
+            onBiometric()
+        }
+    }
+    DisposableEffect(lifecycleOwner, biometricEnabled) {
+        if (!biometricEnabled) {
+            onDispose { }
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME && !autoPromptDone) {
+                    autoPromptDone = true
+                    onBiometric()
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+    }
 
     fun submit(value: String) {
         if (onVerifyPin(value)) {
@@ -89,10 +122,17 @@ fun LockScreen(
         Spacer(Modifier.height(18.dp))
         Text("DriveB", style = MaterialTheme.typography.titleLarge, fontSize = 24.sp)
         Spacer(Modifier.height(6.dp))
+        val statusText = when {
+            error -> "رمز اشتباه است؛ دوباره تلاش کنید"
+            !biometricError.isNullOrBlank() -> biometricError
+            biometricEnabled -> "برای ورود، اثر انگشت خود را بزنید یا رمز ۴ رقمی را وارد کنید"
+            else -> "برای ورود، رمز ۴ رقمی را وارد کنید"
+        }
         Text(
-            text = if (error) "رمز اشتباه است؛ دوباره تلاش کنید" else "برای ورود، رمز ۴ رقمی را وارد کنید",
+            text = statusText,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (error || !biometricError.isNullOrBlank()) MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(28.dp))

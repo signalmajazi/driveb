@@ -3,16 +3,19 @@ package ir.driveb.app.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import java.io.IOException
 
 data class AppSettings(
     val theme: String = "system", // system | light | dark
@@ -68,7 +71,13 @@ class SettingsRepository(private val context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
+    val settings: Flow<AppSettings> = context.dataStore.data
+        // A failed preferences read (corrupt file, storage error) must never crash the app;
+        // fall back to defaults instead.
+        .catch { error ->
+            if (error is IOException) emit(emptyPreferences()) else throw error
+        }
+        .map { prefs ->
         AppSettings(
             theme = prefs[Keys.theme] ?: "system",
             lockEnabled = prefs[Keys.lockEnabled] ?: false,
@@ -92,32 +101,40 @@ class SettingsRepository(private val context: Context) {
     suspend fun current(): AppSettings = settings.first()
 
     suspend fun update(transform: (AppSettings) -> AppSettings) {
-        val currentValue = current()
-        val next = transform(currentValue)
-        context.dataStore.edit { prefs ->
-            prefs[Keys.theme] = next.theme
-            prefs[Keys.lockEnabled] = next.lockEnabled
-            prefs[Keys.pinHash] = next.pinHash
-            prefs[Keys.biometric] = next.biometricEnabled
-            prefs[Keys.autoLock] = next.autoLockMinutes
-            prefs[Keys.showHidden] = next.showHidden
-            prefs[Keys.gridView] = next.gridView
-            prefs[Keys.sortAsc] = next.sortAscending
-            prefs[Keys.speedLimit] = next.speedLimitKbps
-            prefs[Keys.accent] = next.accent
-            prefs[Keys.wifiOnly] = next.wifiOnly
-            prefs[Keys.notifyComplete] = next.notifyOnComplete
-            prefs[Keys.confirmDelete] = next.confirmDelete
-            prefs[Keys.rememberLastPath] = next.rememberLastPath
-            prefs[Keys.keepScreenOn] = next.keepScreenOn
-            prefs[Keys.maxParallel] = next.maxParallel.coerceIn(1, 8)
+        try {
+            val currentValue = current()
+            val next = transform(currentValue)
+            context.dataStore.edit { prefs ->
+                prefs[Keys.theme] = next.theme
+                prefs[Keys.lockEnabled] = next.lockEnabled
+                prefs[Keys.pinHash] = next.pinHash
+                prefs[Keys.biometric] = next.biometricEnabled
+                prefs[Keys.autoLock] = next.autoLockMinutes
+                prefs[Keys.showHidden] = next.showHidden
+                prefs[Keys.gridView] = next.gridView
+                prefs[Keys.sortAsc] = next.sortAscending
+                prefs[Keys.speedLimit] = next.speedLimitKbps
+                prefs[Keys.accent] = next.accent
+                prefs[Keys.wifiOnly] = next.wifiOnly
+                prefs[Keys.notifyComplete] = next.notifyOnComplete
+                prefs[Keys.confirmDelete] = next.confirmDelete
+                prefs[Keys.rememberLastPath] = next.rememberLastPath
+                prefs[Keys.keepScreenOn] = next.keepScreenOn
+                prefs[Keys.maxParallel] = next.maxParallel.coerceIn(1, 8)
+            }
+        } catch (e: IOException) {
+            // Storage write errors should keep the previous settings, not crash the UI.
         }
     }
 
     // ---- Last visited remote folder per server ----
 
     suspend fun lastPaths(): Map<Long, String> {
-        val raw = context.dataStore.data.first()[Keys.lastPaths] ?: return emptyMap()
+        val raw = try {
+            context.dataStore.data.first()[Keys.lastPaths]
+        } catch (e: IOException) {
+            null
+        } ?: return emptyMap()
         val decoded = runCatching {
             json.decodeFromString(MapSerializer(String.serializer(), String.serializer()), raw)
         }.getOrDefault(emptyMap())
@@ -136,11 +153,19 @@ class SettingsRepository(private val context: Context) {
             MapSerializer(String.serializer(), String.serializer()),
             current.mapKeys { it.key.toString() }
         )
-        context.dataStore.edit { prefs -> prefs[Keys.lastPaths] = encoded }
+        try {
+            context.dataStore.edit { prefs -> prefs[Keys.lastPaths] = encoded }
+        } catch (e: IOException) {
+            // Ignore write errors; the path is restored next time it is saved successfully.
+        }
     }
 
     suspend fun clearLastPaths() {
-        context.dataStore.edit { prefs -> prefs.remove(Keys.lastPaths) }
+        try {
+            context.dataStore.edit { prefs -> prefs.remove(Keys.lastPaths) }
+        } catch (e: IOException) {
+            // Nothing else to do.
+        }
     }
 
     // ---- Folder bookmarks stored per server: map of serverId -> list of remote paths ----
@@ -148,7 +173,11 @@ class SettingsRepository(private val context: Context) {
     private val bookmarkSerializer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
 
     suspend fun bookmarks(): Map<Long, List<String>> {
-        val raw = context.dataStore.data.first()[Keys.bookmarks] ?: return emptyMap()
+        val raw = try {
+            context.dataStore.data.first()[Keys.bookmarks]
+        } catch (e: IOException) {
+            null
+        } ?: return emptyMap()
         val decoded = runCatching { json.decodeFromString(bookmarkSerializer, raw) }.getOrDefault(emptyMap())
         return decoded.mapNotNull { (key, value) ->
             val id = key.toLongOrNull() ?: return@mapNotNull null
@@ -168,7 +197,11 @@ class SettingsRepository(private val context: Context) {
         }
         if (list.isEmpty()) current.remove(serverId) else current[serverId] = list
         val encoded = json.encodeToString(bookmarkSerializer, current.mapKeys { it.key.toString() })
-        context.dataStore.edit { prefs -> prefs[Keys.bookmarks] = encoded }
+        try {
+            context.dataStore.edit { prefs -> prefs[Keys.bookmarks] = encoded }
+        } catch (e: IOException) {
+            // Keep the in-memory toggle result; persisted value is retried on next change.
+        }
         return added
     }
 
@@ -177,6 +210,10 @@ class SettingsRepository(private val context: Context) {
         val list = (current[serverId] ?: return).filterNot { it == path }
         if (list.isEmpty()) current.remove(serverId) else current[serverId] = list
         val encoded = json.encodeToString(bookmarkSerializer, current.mapKeys { it.key.toString() })
-        context.dataStore.edit { prefs -> prefs[Keys.bookmarks] = encoded }
+        try {
+            context.dataStore.edit { prefs -> prefs[Keys.bookmarks] = encoded }
+        } catch (e: IOException) {
+            // Ignore write errors.
+        }
     }
 }
