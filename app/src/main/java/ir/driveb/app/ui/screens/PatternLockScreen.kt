@@ -43,17 +43,18 @@ fun patternToKey(dots: List<Int>): String = dots.joinToString("-")
 fun PatternGridView(
     onPattern: (List<Int>) -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    key: Any? = null
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
     val dotColor = MaterialTheme.colorScheme.outline
-    var selected by remember { mutableStateOf(listOf<Int>()) }
-    var pointer by remember { mutableStateOf<Offset?>(null) }
+    var selected by remember(key) { mutableStateOf(listOf<Int>()) }
+    var pointer by remember(key) { mutableStateOf<Offset?>(null) }
 
     Canvas(
         modifier = modifier
             .size(280.dp)
-            .pointerInput(enabled) {
+            .pointerInput(enabled, key) {
                 if (!enabled) return@pointerInput
                 val cell = size.width / 3f
                 fun hit(point: Offset): Int? {
