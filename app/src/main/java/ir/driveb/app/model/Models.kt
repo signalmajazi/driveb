@@ -6,7 +6,8 @@ enum class ProtocolType(val label: String, val defaultPort: Int) {
     FTP("FTP", 21),
     FTPS("FTPS", 21),
     SFTP("SFTP", 22),
-    WEBDAV("WebDAV", 80)
+    WEBDAV("WebDAV", 80),
+    S3("S3", 443)
 }
 
 @Serializable
@@ -27,7 +28,9 @@ data class ServerConfig(
     val groupName: String = "",
     val lastConnectedAt: Long = 0L,
     /** Base URL used to build public download links, e.g. https://example.com or https://example.com/files */
-    val publicBaseUrl: String = ""
+    val publicBaseUrl: String = "",
+    /** Region for S3-compatible storage (e.g. us-east-1, ir-thr-at1). */
+    val region: String = ""
 )
 
 @Serializable

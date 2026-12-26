@@ -103,6 +103,7 @@ fun SettingsScreen() {
     ) == BiometricManager.BIOMETRIC_SUCCESS
 
     var pinDialog by remember { mutableStateOf(false) }
+    var patternDialog by remember { mutableStateOf(false) }
     var showVault by remember { mutableStateOf(false) }
     var showPrivacy by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
@@ -366,9 +367,52 @@ fun SettingsScreen() {
                         if (enabled) {
                             pinDialog = true
                         } else {
-                            update { it.copy(lockEnabled = false, pinHash = "", biometricEnabled = false) }
+                            update {
+                                it.copy(
+                                    lockEnabled = false,
+                                    pinHash = "",
+                                    biometricEnabled = false,
+                                    patternHash = ""
+                                )
+                            }
                         }
                     }
+                )
+                SwitchRow(
+                    title = tr("Pattern lock", "قفل الگو"),
+                    subtitle = if (settings.patternHash.isNotBlank()) {
+                        tr("Protected by a 3×3 pattern", "محافظت با الگوی ۳×۳")
+                    } else {
+                        tr("Draw a pattern instead of the PIN", "به‌جای رمز، الگو بکشید")
+                    },
+                    checked = settings.patternHash.isNotBlank(),
+                    onCheckedChange = { enabled ->
+                        if (enabled) {
+                            patternDialog = true
+                        } else {
+                            update {
+                                it.copy(
+                                    patternHash = "",
+                                    lockEnabled = if (it.pinHash.isNotBlank()) it.lockEnabled else false
+                                )
+                            }
+                        }
+                    }
+                )
+                if (settings.patternHash.isNotBlank()) {
+                    CompactButton(
+                        text = tr("Change pattern", "تغییر الگو"),
+                        icon = Icons.Rounded.Password,
+                        onClick = { patternDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                SwitchRow(
+                    title = tr("Hide in recents", "مخفی در برنامه‌های اخیر"),
+                    subtitle = tr("Hide the app preview in the recent apps screen", "پیش‌نمایش برنامه در صفحهٔ برنامه‌های اخیر پنهان می‌شود"),
+                    checked = settings.hideInRecents,
+                    onCheckedChange = { enabled -> update { it.copy(hideInRecents = enabled) } }
                 )
                 if (settings.lockEnabled && settings.pinHash.isNotBlank()) {
                     SwitchRow(
@@ -725,6 +769,17 @@ fun SettingsScreen() {
                 }
                 pinDialog = false
                 message = tr("4-digit PIN saved", "رمز ۴ رقمی ذخیره شد")
+            }
+        )
+    }
+    if (patternDialog) {
+        PatternSetupDialog(
+            initialPatternKey = "",
+            onDismiss = { patternDialog = false },
+            onSave = { key ->
+                patternDialog = false
+                update { it.copy(patternHash = PinHasher.hash(key)) }
+                message = tr("Pattern lock saved", "قفل الگو ذخیره شد")
             }
         )
     }

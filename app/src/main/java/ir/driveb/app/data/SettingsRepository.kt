@@ -43,7 +43,11 @@ data class AppSettings(
     /** Maximum number of transfers running at the same time (1..8). */
     val maxParallel: Int = 4,
     /** UI language: fa | en | system. */
-    val language: String = "fa"
+    val language: String = "fa",
+    /** Hide sensitive content in the recent-apps switcher (adds FLAG_SECURE). */
+    val hideInRecents: Boolean = false,
+    /** Optional 3x3 pattern lock (hashed); used when no PIN is set, or alongside the PIN. */
+    val patternHash: String = ""
 )
 
 private val Context.dataStore by preferencesDataStore(name = "driveb_settings")
@@ -70,6 +74,8 @@ class SettingsRepository(private val context: Context) {
         val maxParallel = intPreferencesKey("max_parallel")
         val lastPaths = stringPreferencesKey("last_paths")
         val language = stringPreferencesKey("language")
+        val hideInRecents = booleanPreferencesKey("hide_in_recents")
+        val patternHash = stringPreferencesKey("pattern_hash")
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -98,7 +104,9 @@ class SettingsRepository(private val context: Context) {
             rememberLastPath = prefs[Keys.rememberLastPath] ?: false,
             keepScreenOn = prefs[Keys.keepScreenOn] ?: false,
             maxParallel = (prefs[Keys.maxParallel] ?: 4).coerceIn(1, 8),
-            language = prefs[Keys.language] ?: "fa"
+            language = prefs[Keys.language] ?: "fa",
+            hideInRecents = prefs[Keys.hideInRecents] ?: false,
+            patternHash = prefs[Keys.patternHash] ?: ""
         )
     }
 
@@ -126,6 +134,8 @@ class SettingsRepository(private val context: Context) {
                 prefs[Keys.keepScreenOn] = next.keepScreenOn
                 prefs[Keys.maxParallel] = next.maxParallel.coerceIn(1, 8)
                 prefs[Keys.language] = next.language
+                prefs[Keys.hideInRecents] = next.hideInRecents
+                prefs[Keys.patternHash] = next.patternHash
             }
         } catch (e: IOException) {
             // Storage write errors should keep the previous settings, not crash the UI.

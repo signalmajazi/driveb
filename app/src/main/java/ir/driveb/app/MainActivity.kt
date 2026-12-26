@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Badge
@@ -76,13 +77,17 @@ import ir.driveb.app.i18n.AppLanguage
 import ir.driveb.app.i18n.CurrentLanguage
 import ir.driveb.app.i18n.tr
 import ir.driveb.app.transfer.TransferStatus
+import ir.driveb.app.tools.ToolSettings
+import ir.driveb.app.tools.ToolsScreen
 import ir.driveb.app.ui.screens.BrowserScreen
 import ir.driveb.app.ui.screens.LockScreen
+import ir.driveb.app.ui.screens.PatternLockScreen
 import ir.driveb.app.ui.screens.ServerEditScreen
 import ir.driveb.app.ui.screens.ServersScreen
 import ir.driveb.app.ui.screens.SettingsScreen
 import ir.driveb.app.ui.screens.TransfersScreen
 import ir.driveb.app.ui.screens.VaultScreen
+import ir.driveb.app.vps.VpsScreen
 import ir.driveb.app.ui.theme.DriveBTheme
 import ir.driveb.app.ui.theme.HeaderGradientDark
 import ir.driveb.app.ui.theme.HeaderGradientLight
@@ -134,11 +139,22 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
         }
     }
 
-    val lockActive = settings.lockEnabled && settings.pinHash.isNotBlank()
+    val pinLockActive = settings.lockEnabled && settings.pinHash.isNotBlank()
+    val patternLockActive = settings.patternHash.isNotBlank()
+    val lockActive = pinLockActive || patternLockActive
     var locked by remember { mutableStateOf(false) }
     var lockInitialized by remember { mutableStateOf(false) }
+    var usePin by remember { mutableStateOf(false) }
+    var pendingServerId by remember { mutableStateOf(-1L) }
     var biometricBusy by remember { mutableStateOf(false) }
     var biometricError by remember { mutableStateOf<String?>(null) }
+
+    // Hide the app preview in the Android recents screen when requested in settings.
+    DisposableEffect(settings.hideInRecents) {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+        if (settings.hideInRecents) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
+        onDispose { if (settings.hideInRecents) activity.window.clearFlags(flag) }
+    }
 
     LaunchedEffect(lockActive) {
         if (!lockInitialized) {
@@ -161,6 +177,7 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
                         val timeout = settings.autoLockMinutes * 60_000L
                         if (timeout <= 0L || System.currentTimeMillis() - backgroundAt >= timeout) {
                             locked = true
+                            usePin = false
                             biometricError = null
                         }
                     }
@@ -174,41 +191,63 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
     }
 
     if (locked) {
-        LockScreen(
-            biometricEnabled = settings.biometricEnabled,
-            biometricError = biometricError,
-            onBiometric = {
-                if (!biometricBusy) {
-                    biometricBusy = true
+        if (patternLockActive && !(usePin && pinLockActive)) {
+            PatternLockScreen(
+                onVerify = { key -> PinHasher.verify(key, settings.patternHash) },
+                onUnlocked = {
+                    backgroundAt = 0L
+                    biometricBusy = false
                     biometricError = null
-                    promptBiometric(
-                        activity = activity,
-                        onSuccess = {
-                            biometricBusy = false
-                            biometricError = null
-                            backgroundAt = 0L
-                            locked = false
-                        },
-                        onError = { code, message ->
-                            biometricBusy = false
-                            biometricError = biometricErrorMessage(code, message)
-                        }
-                    )
+                    usePin = false
+                    locked = false
+                },
+                onUsePin = if (pinLockActive) {
+                    {
+                        usePin = true
+                        biometricError = null
+                    }
+                } else null
+            )
+        } else {
+            LockScreen(
+                biometricEnabled = settings.biometricEnabled,
+                biometricError = biometricError,
+                onBiometric = {
+                    if (!biometricBusy) {
+                        biometricBusy = true
+                        biometricError = null
+                        promptBiometric(
+                            activity = activity,
+                            onSuccess = {
+                                biometricBusy = false
+                                biometricError = null
+                                backgroundAt = 0L
+                                usePin = false
+                                locked = false
+                            },
+                            onError = { code, message ->
+                                biometricBusy = false
+                                biometricError = biometricErrorMessage(code, message)
+                            }
+                        )
+                    }
+                },
+                onVerifyPin = { pin -> PinHasher.verify(pin, settings.pinHash) },
+                onUnlocked = {
+                    backgroundAt = 0L
+                    biometricBusy = false
+                    biometricError = null
+                    usePin = false
+                    locked = false
                 }
-            },
-            onVerifyPin = { pin -> PinHasher.verify(pin, settings.pinHash) },
-            onUnlocked = {
-                backgroundAt = 0L
-                biometricBusy = false
-                biometricError = null
-                locked = false
-            }
-        )
+            )
+        }
         return
     }
 
     var tab by rememberSaveable { mutableStateOf(0) }
     var browserServerId by rememberSaveable { mutableStateOf(-1L) }
+    var vpsServerId by rememberSaveable { mutableStateOf(-1L) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var editServerId by rememberSaveable { mutableStateOf(0L) }
 
@@ -233,6 +272,16 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
         openTabsCsv = list.distinct().joinToString(",")
     }
 
+    // Open a server that was waiting behind the per-server lock after unlocking.
+    LaunchedEffect(locked, pendingServerId) {
+        val id = pendingServerId
+        if (!locked && id > 0L) {
+            pendingServerId = -1L
+            if (id !in openTabs) saveTabs(openTabs + id)
+            browserServerId = id
+        }
+    }
+
     val transfers by app.transferManager.tasks.collectAsStateWithLifecycle(initialValue = emptyList())
     val activeTransfers = transfers.count {
         it.status == TransferStatus.RUNNING || it.status == TransferStatus.QUEUED
@@ -248,6 +297,21 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
     val background = if (darkTheme) HeaderGradientDark else HeaderGradientLight
 
     when {
+        vpsServerId > 0L -> {
+            val vpsId = vpsServerId
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(background)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                VpsScreen(
+                    serverId = vpsId,
+                    onBack = { vpsServerId = -1L }
+                )
+            }
+        }
         browserServerId > 0L -> {
             val activeId = browserServerId
             BackHandler {
@@ -409,11 +473,20 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
                                 editing = true
                             },
                             onOpenServer = { id ->
-                                if (id !in openTabs) saveTabs(openTabs + id)
-                                browserServerId = id
+                                val lockedServer = lockActive && id in ToolSettings.lockedServers(app)
+                                if (lockedServer) {
+                                    pendingServerId = id
+                                    usePin = false
+                                    biometricError = null
+                                    locked = true
+                                } else {
+                                    if (id !in openTabs) saveTabs(openTabs + id)
+                                    browserServerId = id
+                                }
                             }
                         )
                         AppTab.TRANSFERS -> TransfersScreen(transferManager = app.transferManager)
+                        AppTab.TOOLS -> ToolsScreen(onOpenVps = { vpsServerId = it })
                         AppTab.VAULT -> VaultScreen()
                         AppTab.SETTINGS -> SettingsScreen()
                     }
@@ -426,6 +499,7 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
 private enum class AppTab(val labelEn: String, val labelFa: String, val icon: ImageVector) {
     SERVERS("Home", "خانه", Icons.Rounded.Home),
     TRANSFERS("Transfers", "انتقال‌ها", Icons.Rounded.SwapVert),
+    TOOLS("Tools", "ابزارها", Icons.Rounded.Build),
     VAULT("Vault", "گاوصندوق", Icons.Rounded.Lock),
     SETTINGS("Settings", "تنظیمات", Icons.Rounded.Settings);
 

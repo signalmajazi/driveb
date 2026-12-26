@@ -114,7 +114,7 @@ fun ServerEditScreen(
     ) {
         ScreenHeader(
             title = if (serverId == null || serverId == 0L) tr("Add server", "افزودن سرور") else tr("Edit server", "ویرایش سرور"),
-            subtitle = tr("FTP / FTPS / SFTP / WebDAV connection details", "اطلاعات اتصال FTP / FTPS / SFTP / WebDAV"),
+            subtitle = tr("FTP / FTPS / SFTP / WebDAV / S3 connection details", "اطلاعات اتصال FTP / FTPS / SFTP / WebDAV / S3"),
             onBack = onDone
         )
         Spacer(Modifier.height(8.dp))
@@ -180,6 +180,24 @@ fun ServerEditScreen(
                         onValueChange = { value -> update { it.copy(initialPath = value) } },
                         label = tr("Start path (e.g. /public_html)", "مسیر شروع (مثلاً /public_html)")
                     )
+                    if (current.protocol == ProtocolType.S3) {
+                        Spacer(Modifier.height(10.dp))
+                        AppTextField(
+                            value = current.region,
+                            onValueChange = { value -> update { it.copy(region = value.trim()) } },
+                            label = tr("Region (e.g. us-east-1, ir-thr-at1)", "منطقه / Region (مثلاً us-east-1)"),
+                            leadingIcon = Icons.Rounded.Public
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            tr(
+                                "For S3-compatible storage, the host is the endpoint (e.g. s3.ir-thr-at1.arvanstorage.ir), the username is the Access Key and the password is the Secret Key.",
+                                "برای فضای S3 سازگار، آدرس سرور همان Endpoint است (مثلاً s3.ir-thr-at1.arvanstorage.ir)، نام کاربری Access Key و رمز همان Secret Key است."
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Spacer(Modifier.height(10.dp))
                     AppTextField(
                         value = current.groupName,

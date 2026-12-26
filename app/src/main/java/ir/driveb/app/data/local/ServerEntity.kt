@@ -32,7 +32,8 @@ data class ServerEntity(
     val favorite: Boolean,
     val groupName: String,
     val lastConnectedAt: Long,
-    val publicBaseUrl: String = ""
+    val publicBaseUrl: String = "",
+    val region: String = ""
 )
 
 @Dao
@@ -59,7 +60,7 @@ interface ServerDao {
     suspend fun touch(id: Long, time: Long)
 }
 
-@Database(entities = [ServerEntity::class], version = 2, exportSchema = false)
+@Database(entities = [ServerEntity::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun serverDao(): ServerDao
 
@@ -74,13 +75,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds the optional S3 region column without touching existing servers. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE servers ADD COLUMN region TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "driveb.db"
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
     }
 }

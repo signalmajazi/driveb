@@ -38,6 +38,37 @@ import androidx.compose.ui.window.Dialog
 
 @Composable
 fun MediaPlayerDialog(preview: PreviewData.Media, onDismiss: () -> Unit) {
+    MediaPlayerDialog(
+        name = preview.name,
+        source = preview.file.absolutePath,
+        isVideo = preview.isVideo,
+        isUrl = false,
+        cacheKey = preview.file,
+        onDismiss = onDismiss
+    )
+}
+
+@Composable
+fun MediaPlayerDialog(preview: PreviewData.Stream, onDismiss: () -> Unit) {
+    MediaPlayerDialog(
+        name = preview.name,
+        source = preview.url,
+        isVideo = preview.isVideo,
+        isUrl = true,
+        cacheKey = preview.url,
+        onDismiss = onDismiss
+    )
+}
+
+@Composable
+private fun MediaPlayerDialog(
+    name: String,
+    source: String,
+    isVideo: Boolean,
+    isUrl: Boolean,
+    cacheKey: Any,
+    onDismiss: () -> Unit
+) {
     val context = LocalContext.current
     var error by remember { mutableStateOf<String?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -47,7 +78,7 @@ fun MediaPlayerDialog(preview: PreviewData.Media, onDismiss: () -> Unit) {
             Column(modifier = Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = preview.name,
+                        text = name,
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -59,13 +90,13 @@ fun MediaPlayerDialog(preview: PreviewData.Media, onDismiss: () -> Unit) {
                         Icon(Icons.Rounded.Close, contentDescription = tr("Close", "بستن"))
                     }
                 }
-                if (preview.isVideo) {
-                    val videoView = remember(preview.file) {
+                if (isVideo) {
+                    val videoView = remember(cacheKey) {
                         VideoView(context).apply {
                             val controller = MediaController(context)
                             controller.setAnchorView(this)
                             setMediaController(controller)
-                            setVideoPath(preview.file.absolutePath)
+                            setVideoPath(source)
                             setOnPreparedListener { mp ->
                                 mp.isLooping = false
                                 isPlaying = true
@@ -78,7 +109,7 @@ fun MediaPlayerDialog(preview: PreviewData.Media, onDismiss: () -> Unit) {
                             }
                         }
                     }
-                    DisposableEffect(preview.file) {
+                    DisposableEffect(cacheKey) {
                         onDispose { runCatching { videoView.stopPlayback() } }
                     }
                     AndroidView(
@@ -89,10 +120,11 @@ fun MediaPlayerDialog(preview: PreviewData.Media, onDismiss: () -> Unit) {
                     )
                 } else {
                     var player by remember { mutableStateOf<MediaPlayer?>(null) }
-                    DisposableEffect(preview.file) {
+                    DisposableEffect(cacheKey) {
                         val mp = MediaPlayer()
                         try {
-                            mp.setDataSource(preview.file.absolutePath)
+                            if (isUrl) mp.setDataSource(context, android.net.Uri.parse(source))
+                            else mp.setDataSource(source)
                             mp.prepare()
                             mp.isLooping = false
                             mp.start()

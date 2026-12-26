@@ -111,6 +111,8 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -119,6 +121,9 @@ import coil.compose.AsyncImage
 import ir.driveb.app.App
 import ir.driveb.app.data.AppSettings
 import ir.driveb.app.model.RemoteFile
+import ir.driveb.app.tools.QrGenerator
+import ir.driveb.app.tools.ToolSettings
+import ir.driveb.app.util.PublicLinks
 import ir.driveb.app.ui.components.AppTextField
 import ir.driveb.app.ui.components.EmptyState
 import ir.driveb.app.ui.components.ScreenHeader
@@ -138,7 +143,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class BrowserDialog { NEW_FOLDER, NEW_FILE, RENAME, CHMOD, DELETE, MOVE_TO, URL_UPLOAD, GO_TO }
+private enum class BrowserDialog { NEW_FOLDER, NEW_FILE, RENAME, CHMOD, DELETE, MOVE_TO, URL_UPLOAD, GO_TO, TAGS, ENCRYPT, QR }
 
 @Composable
 fun BrowserScreen(
@@ -660,8 +665,18 @@ fun BrowserScreen(
                     add(FileAction(Icons.Rounded.SwapHoriz, tr("Move", "انتقال")) { viewModel.moveRemoteToLocal() })
                     add(FileAction(Icons.Rounded.DriveFileMove, tr("Move to", "انتقال به")) { dialog = BrowserDialog.MOVE_TO })
                     add(FileAction(Icons.Rounded.Straighten, tr("Total size", "حجم کل")) { viewModel.calculateSelectedSize() })
+                    if (state.selected.size == 1) {
+                        val starPath = state.selected.first()
+                        val starred = state.server?.let { ToolSettings.metaFor(contextApp, it.id, starPath)?.starred } == true
+                        add(FileAction(Icons.Rounded.Star, if (starred) tr("Unstar", "حذف ستاره") else tr("Star", "ستاره")) {
+                            viewModel.toggleStarSelected()
+                        })
+                        add(FileAction(Icons.Rounded.Sell, tr("Tags", "تگ‌ها")) { dialog = BrowserDialog.TAGS })
+                        add(FileAction(Icons.Rounded.QrCode2, tr("QR code", "کد QR")) { dialog = BrowserDialog.QR })
+                    }
                 } else {
                     add(FileAction(Icons.Rounded.Upload, tr("Upload", "آپلود")) { viewModel.uploadSelected() })
+                    add(FileAction(Icons.Rounded.Lock, tr("Encrypt & upload", "رمزگذاری و آپلود")) { dialog = BrowserDialog.ENCRYPT })
                     add(FileAction(Icons.Rounded.SwapHoriz, tr("Move", "انتقال")) { viewModel.moveLocalToRemote() })
                     add(FileAction(Icons.Rounded.Archive, "ZIP") { viewModel.zipSelectedLocal() })
                     if (state.selected.size == 1 &&
@@ -907,6 +922,80 @@ fun BrowserScreen(
                 dialog = null
             }
         )
+        BrowserDialog.TAGS -> {
+            val selectedPath = state.selected.firstOrNull().orEmpty()
+            val existing = state.server?.let { ToolSettings.metaFor(contextApp, it.id, selectedPath)?.tags }
+                ?.joinToString(", ").orEmpty()
+            TextInputDialog(
+                title = tr("Tags", "تگ‌ها"),
+                label = tr("Separate tags with commas", "تگ‌ها را با ویرگول جدا کنید"),
+                initial = existing,
+                onDismiss = { dialog = null },
+                onConfirm = {
+                    viewModel.setTagsSelected(it)
+                    dialog = null
+                }
+            )
+        }
+        BrowserDialog.ENCRYPT -> {
+            var password by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { dialog = null },
+                icon = { Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                title = { Text(tr("Encrypt & upload", "رمزگذاری و آپلود")) },
+                text = {
+                    Column {
+                        Text(
+                            tr("Files are encrypted on this phone with AES-256-GCM before uploading. Keep the password safe: without it the files cannot be opened.", "فایل‌ها قبل از آپلود روی همین گوشی با AES-256-GCM رمزگذاری می‌شوند. رمز را جای امن نگه دارید؛ بدون آن فایل‌ها باز نمی‌شوند."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        AppTextField(value = password, onValueChange = { password = it }, label = tr("Password (min 6 characters)", "رمز (حداقل ۶ نویسه)"))
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        viewModel.uploadSelectedEncrypted(password)
+                        dialog = null
+                    }, enabled = password.length >= 6) { Text(tr("Encrypt & upload", "رمزگذاری و آپلود")) }
+                },
+                dismissButton = { TextButton(onClick = { dialog = null }) { Text(tr("Cancel", "انصراف")) } }
+            )
+        }
+        BrowserDialog.QR -> {
+            val selectedPath = state.selected.firstOrNull()
+            val server = state.server
+            val url = if (server != null && selectedPath != null) PublicLinks.urlFor(server, selectedPath) else ""
+            val bitmap = remember(url) { if (url.isBlank()) null else QrGenerator.generate(url, 720) }
+            AlertDialog(
+                onDismissRequest = { dialog = null },
+                icon = { Icon(Icons.Rounded.QrCode2, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                title = { Text(tr("QR code", "کد QR")) },
+                text = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        val bmp = bitmap
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = tr("QR code", "کد QR"),
+                                modifier = Modifier.size(240.dp)
+                            )
+                        } else {
+                            Text(tr("Could not build the QR code", "ساخت کد QR ممکن نشد"))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(url, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        viewModel.copyText(url, tr("File link", "لینک فایل"), tr("Link copied", "لینک کپی شد"))
+                    }) { Text(tr("Copy link", "کپی لینک")) }
+                },
+                dismissButton = { TextButton(onClick = { dialog = null }) { Text(tr("Close", "بستن")) } }
+            )
+        }
         BrowserDialog.DELETE -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text(tr("Delete items", "حذف موارد")) },
@@ -1043,6 +1132,15 @@ fun BrowserScreen(
             )
             is PreviewData.Media -> MediaPlayerDialog(
                 preview = preview,
+                onDismiss = { viewModel.dismissPreview() }
+            )
+            is PreviewData.Stream -> MediaPlayerDialog(
+                preview = preview,
+                onDismiss = { viewModel.dismissPreview() }
+            )
+            is PreviewData.Pdf -> PdfPreviewDialog(
+                name = preview.name,
+                file = preview.file,
                 onDismiss = { viewModel.dismissPreview() }
             )
         }

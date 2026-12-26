@@ -8,6 +8,9 @@ import ir.driveb.app.data.ServerRepository
 import ir.driveb.app.data.SettingsRepository
 import ir.driveb.app.data.local.AppDatabase
 import ir.driveb.app.data.remote.ConnectionManager
+import ir.driveb.app.tools.StreamProxy
+import ir.driveb.app.tools.ToolSettings
+import ir.driveb.app.tools.ToolsWorkers
 import ir.driveb.app.transfer.TransferManager
 
 class App : Application() {
@@ -22,6 +25,9 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         ConnectionManager.init(cacheDir)
+        ToolSettings.init(this)
+        runCatching { StreamProxy.init(this) }
+        runCatching { ToolsWorkers.ensureScheduled(this) }
         val database = AppDatabase.get(this)
         serverRepository = ServerRepository(database.serverDao())
         settingsRepository = SettingsRepository(this)

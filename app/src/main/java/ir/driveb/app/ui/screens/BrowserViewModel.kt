@@ -15,13 +15,22 @@ import ir.driveb.app.data.remote.RemotePaths
 import ir.driveb.app.model.LocalFileItem
 import ir.driveb.app.model.RemoteFile
 import ir.driveb.app.model.ServerConfig
+import ir.driveb.app.tools.DocumentText
+import ir.driveb.app.tools.FileCrypto
+import ir.driveb.app.tools.RecentFile
+import ir.driveb.app.tools.StreamProxy
+import ir.driveb.app.tools.ToolSettings
 import ir.driveb.app.util.ArchiveManager
+import ir.driveb.app.util.DirectoryCache
 import ir.driveb.app.util.Format
 import ir.driveb.app.util.HashUtil
 import ir.driveb.app.util.LocalStorage
 import ir.driveb.app.util.PublicLinks
+import ir.driveb.app.util.isArchiveFile
 import ir.driveb.app.util.isAudioFile
+import ir.driveb.app.util.isDocumentFile
 import ir.driveb.app.util.isImageFile
+import ir.driveb.app.util.isPdfFile
 import ir.driveb.app.util.isTextFile
 import ir.driveb.app.util.isVideoFile
 import kotlinx.coroutines.CancellationException
@@ -57,6 +66,8 @@ sealed interface PreviewData {
     ) : PreviewData
     data class Image(val name: String, val file: File, val isLocal: Boolean) : PreviewData
     data class Media(val name: String, val file: File, val isVideo: Boolean) : PreviewData
+    data class Stream(val name: String, val url: String, val isVideo: Boolean) : PreviewData
+    data class Pdf(val name: String, val file: File) : PreviewData
 }
 
 data class EditorState(
@@ -143,7 +154,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
      * In-memory directory cache. Navigating back to a folder shows the cached
      * listing instantly while a fresh listing is fetched in the background.
      */
-    private val remoteCache = HashMap<String, List<RemoteFile>>()
+    private val remoteCache = DirectoryCache()
 
     fun init(id: Long) {
         if (initialized && serverId == id) return
@@ -382,6 +393,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun dismissPreview() {
+        val current = _state.value.preview
+        if (current is PreviewData.Stream) runCatching { StreamProxy.release(app, current.url) }
         _state.update { it.copy(preview = null) }
     }
 
@@ -891,6 +904,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val server = _state.value.server ?: return
         viewModelScope.launch {
             _state.update { it.copy(busyText = tr("Preparing preview...", "در حال آماده‌سازی پیش‌نمایش...")) }
+            runCatching {
+                ToolSettings.touchRecent(
+                    app,
+                    RecentFile(
+                        serverId = server.id,
+                        serverName = server.name.ifBlank { server.host },
+                        path = file.path,
+                        name = file.name,
+                        time = System.currentTimeMillis()
+                    )
+                )
+            }
             try {
                 val preview = withContext(Dispatchers.IO) {
                     val client = ConnectionManager.getClient(server)
@@ -902,10 +927,24 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                             PreviewData.Image(file.name, out, false)
                         }
                         isVideoFile(file.name) || isAudioFile(file.name) -> {
+                            // Stream directly through the loopback proxy instead of downloading first.
+                            val url = runCatching {
+                                StreamProxy.register(app, server.id, file.path, file.name, file.size)
+                            }.getOrNull()
+                            if (url != null) {
+                                PreviewData.Stream(file.name, url, isVideoFile(file.name))
+                            } else {
+                                val dir = File(app.cacheDir, "preview").apply { mkdirs() }
+                                val out = LocalStorage.uniqueFile(dir, file.name)
+                                out.outputStream().use { stream -> client.download(file.path, stream) {} }
+                                PreviewData.Media(file.name, out, isVideoFile(file.name))
+                            }
+                        }
+                        isPdfFile(file.name) -> {
                             val dir = File(app.cacheDir, "preview").apply { mkdirs() }
                             val out = LocalStorage.uniqueFile(dir, file.name)
                             out.outputStream().use { stream -> client.download(file.path, stream) {} }
-                            PreviewData.Media(file.name, out, isVideoFile(file.name))
+                            PreviewData.Pdf(file.name, out)
                         }
                         isTextFile(file.name) -> PreviewData.Text(
                             name = file.name,
@@ -913,6 +952,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                             path = file.path,
                             isRemote = true
                         )
+                        isDocumentFile(file.name) || isArchiveFile(file.name) -> {
+                            val dir = File(app.cacheDir, "preview").apply { mkdirs() }
+                            val out = LocalStorage.uniqueFile(dir, file.name)
+                            out.outputStream().use { stream -> client.download(file.path, stream) {} }
+                            PreviewData.Text(
+                                name = file.name,
+                                content = DocumentText.describe(out, file.name),
+                                path = file.path,
+                                isRemote = true
+                            )
+                        }
                         else -> null
                     }
                 }
@@ -934,6 +984,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             isVideoFile(file.name) || isAudioFile(file.name) -> _state.update {
                 it.copy(preview = PreviewData.Media(file.name, f, isVideoFile(file.name)))
             }
+            isPdfFile(file.name) -> _state.update { it.copy(preview = PreviewData.Pdf(file.name, f)) }
+            isDocumentFile(file.name) || isArchiveFile(file.name) -> viewModelScope.launch {
+                val content = withContext(Dispatchers.IO) { DocumentText.describe(f, file.name) }
+                _state.update {
+                    it.copy(preview = PreviewData.Text(name = file.name, content = content, path = file.path, isRemote = false))
+                }
+            }
             isTextFile(file.name) -> viewModelScope.launch {
                 val content = withContext(Dispatchers.IO) {
                     runCatching { f.readText().take(200_000) }.getOrDefault("")
@@ -951,6 +1008,31 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
             else -> _state.update { it.copy(message = tr("Preview is not supported for this file type", "پیش‌نمایش این نوع فایل پشتیبانی نمی‌شود")) }
         }
+    }
+
+    // ---------- Stars & tags ----------
+
+    fun toggleStarSelected() {
+        val s = _state.value
+        val server = s.server ?: return
+        val path = s.selected.singleOrNull() ?: return
+        val item = (s.searchResults ?: s.remoteFiles).firstOrNull { it.path == path } ?: return
+        val serverName = server.name.ifBlank { server.host }
+        val current = ToolSettings.metaFor(app, server.id, path)?.starred == true
+        ToolSettings.setStar(app, server.id, serverName, path, item.name, !current)
+        _state.update {
+            it.copy(message = if (!current) tr("Added to starred", "به ستاره‌دارها اضافه شد") else tr("Removed from starred", "از ستاره‌دارها حذف شد"))
+        }
+    }
+
+    fun setTagsSelected(raw: String) {
+        val s = _state.value
+        val server = s.server ?: return
+        val path = s.selected.singleOrNull() ?: return
+        val item = (s.searchResults ?: s.remoteFiles).firstOrNull { it.path == path } ?: return
+        val tags = raw.split(',', '،')
+        ToolSettings.setTags(app, server.id, server.name.ifBlank { server.host }, path, item.name, tags)
+        _state.update { it.copy(message = tr("Tags saved", "تگ‌ها ذخیره شد")) }
     }
 
     // ---------- Transfers ----------
@@ -1065,6 +1147,42 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         files.forEach { transferManager.upload(server, it, remoteTarget) }
         remoteCache.clear()
         _state.update { it.copy(message = tr("${files.size} files added to the upload queue", "${trNumber(files.size)} فایل به صف آپلود اضافه شد")) }
+    }
+
+    /** Encrypts the selected local files on device (AES-256-GCM) and uploads the .enc copies. */
+    fun uploadSelectedEncrypted(password: String) {
+        val server = _state.value.server ?: return
+        val items = selectedLocal().filter { File(it.path).isFile }
+        if (items.isEmpty()) return
+        if (password.length < 6) {
+            _state.update { it.copy(error = tr("Password must be at least 6 characters", "رمز باید حداقل ۶ نویسه باشد")) }
+            return
+        }
+        val remoteTarget = _state.value.remotePath
+        viewModelScope.launch {
+            _state.update { it.copy(busyText = tr("Encrypting files...", "در حال رمزگذاری فایل‌ها...")) }
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    val dir = File(app.cacheDir, "encupload").apply { mkdirs() }
+                    dir.listFiles()?.forEach { runCatching { it.delete() } }
+                    var uploaded = 0
+                    for (item in items) {
+                        val source = File(item.path)
+                        val out = LocalStorage.uniqueFile(dir, source.name + ".enc")
+                        FileCrypto.encryptFile(source, out, password)
+                        transferManager.upload(server, out, remoteTarget)
+                        uploaded++
+                    }
+                    uploaded
+                }
+                remoteCache.clear()
+                _state.update {
+                    it.copy(busyText = null, selected = emptySet(), message = tr("$count encrypted files added to the upload queue", "${trNumber(count)} فایل رمزگذاری‌شده به صف آپلود اضافه شد"))
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(busyText = null, message = e.message ?: tr("Encryption failed", "خطا در رمزگذاری")) }
+            }
+        }
     }
 
     // ---------- File operations ----------

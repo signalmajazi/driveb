@@ -71,6 +71,11 @@ jobs:
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" dist/DriveB.apk dist/DriveB.aab \
             --target "$GITHUB_SHA" \
-            --title "DriveB 1.5.0 (build ${GITHUB_RUN_NUMBER})" \
-            --notes "فایل APK امضاشده و AAB نسخه DriveB 1.5.0 — build ${GITHUB_RUN_NUMBER} — versionCode $((1000 + GITHUB_RUN_NUMBER)) — رابط دوزبانه فارسی/انگلیسی، صفحه تنظیمات بازطراحی‌شده، صفحه اصلی تمیزتر و صفحه‌های حریم خصوصی، درباره و پشتیبانی به‌روز" \
+            --title "DriveB 1.6.0 (build ${GITHUB_RUN_NUMBER})" \
+            --notes "فایل APK امضاشده و AAB نسخه DriveB 1.6.0 — build ${GITHUB_RUN_NUMBER} — versionCode $((1000 + GITHUB_RUN_NUMBER)) — تب ابزارها: پنل سرور SSH، پایش آپ‌تایم و SSL و هشدار منابع، پشتیبان‌گیری و همگام‌سازی، ابزارهای شبکه/دامنه و Cloudflare، جستجوی سراسری، مقایسه متن، رمزگذاری فایل، QR، TOTP، پروفایل‌ها، قفل هر سرور، پشتیبان رمزگذاری‌شده، تلگرام، S3 و Nextcloud، قفل الگو، مخفی‌سازی در Recents، پیش‌نمایش PDF و پخش استریمی" \
             --latest
+          gh release list --limit 100 --json tagName -q '.[].tagName' | while read -r old; do
+            if [ -n "$old" ] && [ "$old" != "$TAG" ]; then
+              gh release delete "$old" --yes --cleanup-tag 2>/dev/null || true
+            fi
+          done

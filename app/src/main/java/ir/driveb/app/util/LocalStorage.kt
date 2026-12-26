@@ -139,6 +139,14 @@ fun isAudioFile(name: String): Boolean {
     return ext in setOf("mp3", "wav", "ogg", "m4a", "flac", "aac")
 }
 
+fun isPdfFile(name: String): Boolean =
+    name.substringAfterLast('.', "").lowercase() == "pdf"
+
+fun isDocumentFile(name: String): Boolean {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    return ext in setOf("docx", "xlsx", "pptx", "odt", "ods", "odp", "doc", "xls", "ppt")
+}
+
 fun isArchiveFile(name: String): Boolean {
     val ext = name.substringAfterLast('.', "").lowercase()
     return ext in setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz")

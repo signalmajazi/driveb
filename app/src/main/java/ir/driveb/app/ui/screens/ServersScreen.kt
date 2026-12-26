@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -80,6 +81,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +95,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.driveb.app.R
 import ir.driveb.app.i18n.tr
 import ir.driveb.app.i18n.trNumber
+import ir.driveb.app.tools.ToolSettings
 import ir.driveb.app.data.remote.ConnectionManager
 import ir.driveb.app.data.remote.ConnectionStats
 import ir.driveb.app.model.ProtocolType
@@ -133,16 +136,21 @@ fun ServersScreen(
     var deleteTarget by remember { mutableStateOf<ServerConfig?>(null) }
     var collapsedGroups by remember { mutableStateOf(setOf<String>()) }
 
-    val filtered = remember(servers, query) {
-        if (query.isBlank()) servers
-        else servers.filter {
+    val context = LocalContext.current
+    val activeProfileId = ToolSettings.activeProfileId(context)
+    val activeProfileIds: Set<Long>? = ToolSettings.profiles(context)
+        .firstOrNull { it.id == activeProfileId }?.serverIds?.toSet()
+    val visibleServers = if (activeProfileIds == null) servers else servers.filter { it.id in activeProfileIds }
+    val filtered = remember(visibleServers, query) {
+        if (query.isBlank()) visibleServers
+        else visibleServers.filter {
             it.name.contains(query, ignoreCase = true) ||
                 it.host.contains(query, ignoreCase = true) ||
                 it.groupName.contains(query, ignoreCase = true)
         }
     }
-    val serversById = remember(servers) { servers.associateBy { it.id } }
-    val connectedStats = remember(connections, servers) {
+    val serversById = remember(visibleServers) { visibleServers.associateBy { it.id } }
+    val connectedStats = remember(connections, serversById) {
         connections.values
             .filter { it.serverId in serversById }
             .sortedBy { it.connectedAt }
@@ -154,8 +162,8 @@ fun ServersScreen(
         // Put favourites' groups first, keep insertion order otherwise.
         filtered.groupBy { it.groupName.ifBlank { "" } }
     }
-    val favorites = remember(servers, query) {
-        if (query.isNotBlank()) emptyList() else servers.filter { it.favorite }
+    val favorites = remember(visibleServers, query) {
+        if (query.isNotBlank()) emptyList() else visibleServers.filter { it.favorite }
     }
 
     // The top bar and search stay pinned while the list scrolls.
@@ -171,10 +179,10 @@ fun ServersScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (servers.isNotEmpty()) {
+        if (visibleServers.isNotEmpty()) {
             item(key = "summary") {
                 SummaryRow(
-                    serversCount = servers.size,
+                    serversCount = visibleServers.size,
                     connectedCount = connectedStats.size,
                     transfersCount = activeTransfers
                 )
@@ -1312,6 +1320,7 @@ private fun protocolAccent(protocol: ProtocolType): Color = when (protocol) {
     ProtocolType.FTPS -> Color(0xFF7C3AED)
     ProtocolType.SFTP -> Color(0xFF0E9F6E)
     ProtocolType.WEBDAV -> Color(0xFF0891B2)
+    ProtocolType.S3 -> Color(0xFFF59E0B)
 }
 
 private fun protocolIcon(protocol: ProtocolType): ImageVector = when (protocol) {
@@ -1319,6 +1328,7 @@ private fun protocolIcon(protocol: ProtocolType): ImageVector = when (protocol) 
     ProtocolType.FTPS -> Icons.Rounded.Lock
     ProtocolType.SFTP -> Icons.Rounded.Terminal
     ProtocolType.WEBDAV -> Icons.Rounded.Public
+    ProtocolType.S3 -> Icons.Rounded.CloudQueue
 }
 
 private fun protocolSecurity(protocol: ProtocolType): String = when (protocol) {
@@ -1326,6 +1336,7 @@ private fun protocolSecurity(protocol: ProtocolType): String = when (protocol) {
     ProtocolType.FTPS -> "FTPS (TLS)"
     ProtocolType.SFTP -> "SSH / SFTP"
     ProtocolType.WEBDAV -> "WebDAV"
+    ProtocolType.S3 -> "S3 (SigV4)"
 }
 
 private fun formatDuration(millis: Long): String {

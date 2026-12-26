@@ -1,0 +1,260 @@
+package ir.driveb.app.tools
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import ir.driveb.app.App
+import ir.driveb.app.vps.SshManager
+import ir.driveb.app.vps.VpsCommands
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Calendar
+import java.util.concurrent.TimeUnit
+
+/**
+ * Background workers for the tools hub. WorkManager periodic work has a 15 minute
+ * minimum, so all repeating jobs share that cadence and decide internally whether
+ * there is something to do (for example scheduled backups run once a day).
+ */
+object ToolsWorkers {
+    private const val WORK_MONITORS = "driveb_monitors"
+    private const val WORK_ALERTS = "driveb_server_alerts"
+    private const val WORK_SCHEDULES = "driveb_scheduled_backups"
+    private const val WORK_AUTO_UPLOAD = "driveb_auto_upload"
+
+    fun ensureScheduled(context: Context) {
+        val app = context.applicationContext
+        runCatching {
+            val wm = WorkManager.getInstance(app)
+            fun <T : androidx.work.ListenableWorker> enqueue(name: String, clazz: Class<T>) {
+                val request = PeriodicWorkRequestBuilder<T>(15, TimeUnit.MINUTES)
+                    .setInitialDelay(1, TimeUnit.MINUTES)
+                    .build()
+                wm.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.UPDATE, request)
+            }
+            enqueue(WORK_MONITORS, MonitorWorker::class.java)
+            enqueue(WORK_ALERTS, AlertWorker::class.java)
+            enqueue(WORK_SCHEDULES, ScheduleWorker::class.java)
+            enqueue(WORK_AUTO_UPLOAD, AutoUploadWorker::class.java)
+        }
+    }
+}
+
+private fun notificationId(text: String): Int = (text.hashCode() and 0x7fffffff) % 100000
+
+private fun todayStart(now: Long): Long = Calendar.getInstance().apply {
+    timeInMillis = now
+    set(Calendar.HOUR_OF_DAY, 0)
+    set(Calendar.MINUTE, 0)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
+}.timeInMillis
+
+/** Checks uptime/SSL monitors and notifies when a site goes down or its certificate is about to expire. */
+class MonitorWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        runCatching {
+            val context = applicationContext
+            val list = ToolSettings.monitors(context)
+            if (list.isEmpty()) return@runCatching
+            val now = System.currentTimeMillis()
+            val updated = ArrayList<MonitorConfig>(list.size)
+            for (m in list) {
+                if (!m.enabled) {
+                    updated.add(m)
+                    continue
+                }
+                val result = runCatching { NetTools.probe(m.url) }.getOrNull()
+                val ok = result?.ok == true
+                val status = result?.status ?: 0
+                val latency = result?.latencyMs ?: 0L
+                val cert = result?.certExpiresAt ?: 0L
+                val error = result?.error.orEmpty()
+                val label = m.name.ifBlank { m.url }
+                if (m.lastOk && !ok && m.lastCheckedAt > 0L) {
+                    Notifications.show(
+                        context,
+                        notificationId("monitor|${m.id}"),
+                        "DriveB • $label",
+                        tr("Site is down: $error", "سایت از دسترس خارج شد: $error")
+                    )
+                    sendTelegramIfEnabled(context, tr("⚠️ $label is down: $error", "⚠️ $label از دسترس خارج شد: $error"))
+                }
+                if (ok && cert > 0L) {
+                    val daysLeft = (cert - now) / 86_400_000L
+                    val notifiedKey = "cert_notified_${m.id}"
+                    val prefs = context.getSharedPreferences("driveb_tools_runtime", Context.MODE_PRIVATE)
+                    val lastNotified = prefs.getLong(notifiedKey, 0L)
+                    if (daysLeft in 0..7 && now - lastNotified > 20L * 3600_000L) {
+                        Notifications.show(
+                            context,
+                            notificationId("cert|${m.id}"),
+                            "DriveB • $label",
+                            tr("SSL certificate expires in $daysLeft days", "گواهی SSL تا $daysLeft روز دیگر منقضی می‌شود")
+                        )
+                        prefs.edit().putLong(notifiedKey, now).apply()
+                    }
+                }
+                updated.add(
+                    m.copy(
+                        lastOk = ok,
+                        lastStatus = status,
+                        lastCheckedAt = now,
+                        lastError = if (ok) "" else error.ifBlank { tr("Connection failed", "اتصال ناموفق") },
+                        certExpiresAt = cert,
+                        latencyMs = latency
+                    )
+                )
+            }
+            ToolSettings.saveMonitors(context, updated)
+        }
+        Result.success()
+    }
+}
+
+/** Checks CPU/RAM/disk thresholds on SFTP servers that have SSH access and sends alerts. */
+class AlertWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        runCatching {
+            val context = applicationContext
+            val app = context as? App ?: return@runCatching
+            val configs = ToolSettings.alerts(context)
+            if (configs.isEmpty()) return@runCatching
+            val now = System.currentTimeMillis()
+            val updated = ArrayList<ServerAlertConfig>(configs.size)
+            for (cfg in configs) {
+                if (!cfg.enabled) {
+                    updated.add(cfg)
+                    continue
+                }
+                val server = runCatching { app.serverRepository.get(cfg.serverId) }.getOrNull()
+                if (server == null) {
+                    updated.add(cfg.copy(enabled = false))
+                    continue
+                }
+                val result = runCatching { SshManager.exec(server, VpsCommands.OVERVIEW, 20_000) }.getOrNull()
+                if (result == null || !result.ok) {
+                    updated.add(cfg.copy(lastCheckAt = now))
+                    continue
+                }
+                val o = VpsCommands.parseOverview(result.output)
+                val cpu = o.cpuPercent
+                val mem = o.memPercent * 100.0
+                val disk = o.diskPercent * 100.0
+                val breaches = ArrayList<String>()
+                if (cfg.cpuPercent in 1..100 && cpu >= cfg.cpuPercent) breaches.add("CPU ${cpu.toInt()}%")
+                if (cfg.memPercent in 1..100 && mem >= cfg.memPercent) breaches.add("RAM ${mem.toInt()}%")
+                if (cfg.diskPercent in 1..100 && disk >= cfg.diskPercent) breaches.add(tr("Disk", "دیسک") + " ${disk.toInt()}%")
+                var alertAt = cfg.lastAlertAt
+                val label = server.name.ifBlank { server.host }
+                if (breaches.isNotEmpty() && now - cfg.lastAlertAt > 30L * 60_000L) {
+                    val text = tr("High usage: ${breaches.joinToString(", ")}", "مصرف بالا: ${breaches.joinToString("، ")}")
+                    Notifications.show(context, notificationId("alert|${cfg.serverId}"), "DriveB • $label", text)
+                    sendTelegramIfEnabled(context, "⚠️ $label — $text")
+                    alertAt = now
+                }
+                updated.add(
+                    cfg.copy(
+                        lastCheckAt = now,
+                        lastCpu = cpu,
+                        lastMem = mem,
+                        lastDisk = disk,
+                        lastAlertAt = alertAt
+                    )
+                )
+            }
+            ToolSettings.saveAlerts(context, updated)
+        }
+        Result.success()
+    }
+}
+
+/** Runs scheduled server backups once per day at the chosen hour. */
+class ScheduleWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        runCatching {
+            val context = applicationContext
+            val app = context as? App ?: return@runCatching
+            val schedules = ToolSettings.schedules(context)
+            if (schedules.isEmpty()) return@runCatching
+            val now = System.currentTimeMillis()
+            val cal = Calendar.getInstance().apply { timeInMillis = now }
+            val updated = ArrayList<ScheduledBackup>(schedules.size)
+            for (s in schedules) {
+                if (!s.enabled) {
+                    updated.add(s)
+                    continue
+                }
+                val scheduledToday = todayStart(now) + s.hourOfDay * 3600_000L
+                if (now < scheduledToday || s.lastRunAt >= scheduledToday) {
+                    updated.add(s)
+                    continue
+                }
+                val server = runCatching { app.serverRepository.get(s.serverId) }.getOrNull()
+                if (server == null) {
+                    updated.add(s.copy(enabled = false, lastRunAt = now, lastResult = tr("Server removed", "سرور حذف شده")))
+                    continue
+                }
+                val resultText = try {
+                    val (file, count) = BackupManager.backupServer(server, s.remotePath, ToolSettings.backupDir(context))
+                    val text = tr("${file.name} • $count files", "${file.name} • ${trNumber(count.toLong())} فایل")
+                    Notifications.show(
+                        context,
+                        notificationId("backup|${s.id}"),
+                        tr("Backup finished", "پشتیبان‌گیری تمام شد"),
+                        "${server.name.ifBlank { server.host }} — $text"
+                    )
+                    text
+                } catch (e: Exception) {
+                    e.message ?: tr("Backup failed", "پشتیبان‌گیری ناموفق بود")
+                }
+                updated.add(s.copy(lastRunAt = now, lastResult = resultText))
+            }
+            ToolSettings.saveSchedules(context, updated)
+        }
+        Result.success()
+    }
+}
+
+/** Uploads new or changed files from watched local folders to the server. */
+class AutoUploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        runCatching {
+            val context = applicationContext
+            val app = context as? App ?: return@runCatching
+            val configs = ToolSettings.autoUploads(context)
+            if (configs.isEmpty()) return@runCatching
+            val updated = ArrayList<AutoUploadConfig>(configs.size)
+            for (cfg in configs) {
+                if (!cfg.enabled) {
+                    updated.add(cfg)
+                    continue
+                }
+                val server = runCatching { app.serverRepository.get(cfg.serverId) }.getOrNull()
+                if (server == null) {
+                    updated.add(cfg.copy(enabled = false, lastResult = tr("Server removed", "سرور حذف شده")))
+                    continue
+                }
+                val pair = runCatching { BackupManager.autoUpload(context, server, cfg) }.getOrNull()
+                if (pair != null) {
+                    updated.add(pair.first)
+                } else {
+                    updated.add(cfg.copy(lastRunAt = System.currentTimeMillis(), lastResult = tr("Upload failed", "آپلود ناموفق بود")))
+                }
+            }
+            ToolSettings.saveAutoUploads(context, updated)
+        }
+        Result.success()
+    }
+}
+
+private suspend fun sendTelegramIfEnabled(context: Context, text: String) {
+    val tg = runCatching { ToolSettings.telegram(context) }.getOrNull() ?: return
+    if (!tg.notifyAlerts) return
+    val token = runCatching { ToolSettings.telegramToken(context) }.getOrNull().orEmpty()
+    if (token.isBlank() || tg.chatId.isBlank()) return
+    runCatching { TelegramClient.sendMessage(token, tg.chatId, text) }
+}
