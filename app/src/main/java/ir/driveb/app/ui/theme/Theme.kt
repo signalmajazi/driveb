@@ -23,7 +23,10 @@ import androidx.compose.ui.unit.sp
 @Immutable
 data class DriveBPalette(
     val key: String,
+    /** Persian palette name. */
     val label: String,
+    /** English palette name. */
+    val labelEn: String,
     val primary: Color,
     val primaryDark: Color,
     val primaryBright: Color,
@@ -38,6 +41,7 @@ val AccentPalettes = listOf(
     DriveBPalette(
         key = "blue",
         label = "آبی",
+        labelEn = "Blue",
         primary = Color(0xFF1455E7),
         primaryDark = Color(0xFF0F43BC),
         primaryBright = Color(0xFF6FA6FF),
@@ -50,6 +54,7 @@ val AccentPalettes = listOf(
     DriveBPalette(
         key = "teal",
         label = "فیروزه‌ای",
+        labelEn = "Teal",
         primary = Color(0xFF12A594),
         primaryDark = Color(0xFF0C8A7C),
         primaryBright = Color(0xFF2DD4BF),
@@ -62,6 +67,7 @@ val AccentPalettes = listOf(
     DriveBPalette(
         key = "violet",
         label = "بنفش",
+        labelEn = "Violet",
         primary = Color(0xFF7C3AED),
         primaryDark = Color(0xFF6225C9),
         primaryBright = Color(0xFFA78BFA),
@@ -74,6 +80,7 @@ val AccentPalettes = listOf(
     DriveBPalette(
         key = "green",
         label = "سبز",
+        labelEn = "Green",
         primary = Color(0xFF0E9F62),
         primaryDark = Color(0xFF0A7D4C),
         primaryBright = Color(0xFF4ADE9B),

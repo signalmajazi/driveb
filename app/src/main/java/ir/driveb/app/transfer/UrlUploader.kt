@@ -1,5 +1,6 @@
 package ir.driveb.app.transfer
 
+import ir.driveb.app.i18n.tr
 import java.io.Closeable
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -80,7 +81,7 @@ object UrlUploader {
     fun open(rawUrl: String, userAgent: String): UrlSource {
         val url = rawUrl.trim()
         if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) {
-            throw IllegalArgumentException("لینک باید با http:// یا https:// شروع شود")
+            throw IllegalArgumentException(tr("The link must start with http:// or https://", "لینک باید با http:// یا https:// شروع شود"))
         }
         var current = URL(url)
         var redirects = 0
@@ -103,7 +104,7 @@ object UrlUploader {
                 val location = conn.getHeaderField("Location")
                 conn.disconnect()
                 if (location.isNullOrBlank() || redirects >= 6) {
-                    throw IllegalStateException("تغییر مسیر لینک بیش از حد مجاز است")
+                    throw IllegalStateException(tr("Too many redirects for this link", "تغییر مسیر لینک بیش از حد مجاز است"))
                 }
                 current = URL(current, location)
                 redirects++
@@ -112,10 +113,10 @@ object UrlUploader {
             if (code !in 200..299) {
                 conn.disconnect()
                 val message = when (code) {
-                    401, 403 -> "دسترسی به لینک رد شد (کد $code)"
-                    404, 410 -> "فایل در این لینک پیدا نشد (کد $code)"
-                    416 -> "درخواست نامعتبر است (کد $code)"
-                    else -> "دریافت لینک ناموفق بود (کد $code)"
+                    401, 403 -> tr("Access to the link was denied (code $code)", "دسترسی به لینک رد شد (کد $code)")
+                    404, 410 -> tr("File not found at this link (code $code)", "فایل در این لینک پیدا نشد (کد $code)")
+                    416 -> tr("Invalid request (code $code)", "درخواست نامعتبر است (کد $code)")
+                    else -> tr("Fetching the link failed (code $code)", "دریافت لینک ناموفق بود (کد $code)")
                 }
                 throw IllegalStateException(message)
             }

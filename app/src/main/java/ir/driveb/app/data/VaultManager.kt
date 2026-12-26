@@ -1,5 +1,6 @@
 package ir.driveb.app.data
 
+import ir.driveb.app.i18n.tr
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -117,7 +118,7 @@ object VaultManager {
                     if (read < 0) break
                     totalRead += read
                 }
-                if (totalRead < IV_SIZE) throw IllegalStateException("فایل گاوصندوق خراب است")
+                if (totalRead < IV_SIZE) throw IllegalStateException(tr("The vault file is corrupted", "فایل گاوصندوق خراب است"))
                 val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(Cipher.DECRYPT_MODE, getKey(), GCMParameterSpec(128, iv))
                 target.outputStream().use { out ->

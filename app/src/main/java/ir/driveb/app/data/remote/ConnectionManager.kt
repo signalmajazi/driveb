@@ -1,5 +1,7 @@
 package ir.driveb.app.data.remote
 
+import ir.driveb.app.i18n.trNumber
+import ir.driveb.app.i18n.tr
 import ir.driveb.app.model.ProtocolType
 import ir.driveb.app.model.ServerConfig
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -151,8 +153,8 @@ object ConnectionManager {
                 client.connect()
                 val dir = runCatching { client.currentDir() }.getOrDefault("/")
                 val entries = runCatching { client.list(dir) }.getOrNull()
-                val countInfo = entries?.let { " • ${it.size} مورد" } ?: ""
-                "اتصال موفق بود ✓ ($dir$countInfo)"
+                val countInfo = entries?.let { " • ${trNumber(it.size)} ${tr("items", "مورد")}" } ?: ""
+                tr("Connection successful ✓ ($dir$countInfo)", "اتصال موفق بود ✓ ($dir$countInfo)")
             } finally {
                 runCatching { client.disconnect() }
             }

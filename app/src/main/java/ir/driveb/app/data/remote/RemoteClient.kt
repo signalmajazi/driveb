@@ -1,5 +1,6 @@
 package ir.driveb.app.data.remote
 
+import ir.driveb.app.i18n.tr
 import ir.driveb.app.model.RemoteFile
 import java.io.InputStream
 import java.io.OutputStream
@@ -37,7 +38,7 @@ object RemotePaths {
     }
 }
 
-class ResumeNotSupportedException : Exception("ادامه دانلود پشتیبانی نمی‌شود")
+class ResumeNotSupportedException : Exception(tr("Resuming downloads is not supported", "ادامه دانلود پشتیبانی نمی‌شود"))
 
 /** Extra details reported by the remote server, shown in the connected-server stats card. */
 data class ServerInfo(

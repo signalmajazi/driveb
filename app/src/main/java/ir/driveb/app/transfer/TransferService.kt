@@ -1,5 +1,6 @@
 package ir.driveb.app.transfer
 
+import ir.driveb.app.i18n.tr
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
@@ -43,7 +44,7 @@ class TransferService : Service() {
         return NotificationCompat.Builder(this, App.CHANNEL_TRANSFERS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("DriveB")
-            .setContentText("در حال انتقال فایل...")
+            .setContentText(tr("Transferring files...", "در حال انتقال فایل..."))
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(contentIntent)

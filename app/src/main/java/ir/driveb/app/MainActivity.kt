@@ -72,6 +72,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.driveb.app.data.AppSettings
 import ir.driveb.app.data.PinHasher
+import ir.driveb.app.i18n.AppLanguage
+import ir.driveb.app.i18n.CurrentLanguage
+import ir.driveb.app.i18n.tr
 import ir.driveb.app.transfer.TransferStatus
 import ir.driveb.app.ui.screens.BrowserScreen
 import ir.driveb.app.ui.screens.LockScreen
@@ -99,8 +102,13 @@ class MainActivity : FragmentActivity() {
                 "dark" -> true
                 else -> isSystemInDarkTheme()
             }
+            val systemLanguage = remember { java.util.Locale.getDefault().language }
+            val language = AppLanguage.resolve(settings.language, systemLanguage)
+            // Keep the process-wide language in sync before children read it.
+            CurrentLanguage.set(language)
+            val layoutDirection = if (AppLanguage.isRtl(language)) LayoutDirection.Rtl else LayoutDirection.Ltr
             DriveBTheme(darkTheme = darkTheme, accentKey = settings.accent) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                     AppRoot(app = app, settings = settings, darkTheme = darkTheme)
                 }
             }
@@ -270,7 +278,7 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
                                     onClick = { browserServerId = serverTabId },
                                     label = {
                                         Text(
-                                            text = tabNames[serverTabId] ?: "سرور",
+                                            text = tabNames[serverTabId] ?: tr("Server", "سرور"),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -278,7 +286,7 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
                                     trailingIcon = {
                                         Icon(
                                             Icons.Rounded.Close,
-                                            contentDescription = "بستن تب",
+                                            contentDescription = tr("Close tab", "بستن تب"),
                                             modifier = Modifier
                                                 .size(16.dp)
                                                 .clickable {
@@ -339,7 +347,7 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
                         lastBackAt = now
                         Toast.makeText(
                             activity,
-                            "برای خروج، دوباره دکمه برگشت را بزنید",
+                            tr("Press back again to exit", "برای خروج، دوباره دکمه برگشت را بزنید"),
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -415,11 +423,13 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
     }
 }
 
-private enum class AppTab(val label: String, val icon: ImageVector) {
-    SERVERS("خانه", Icons.Rounded.Home),
-    TRANSFERS("انتقال‌ها", Icons.Rounded.SwapVert),
-    VAULT("گاوصندوق", Icons.Rounded.Lock),
-    SETTINGS("تنظیمات", Icons.Rounded.Settings)
+private enum class AppTab(val labelEn: String, val labelFa: String, val icon: ImageVector) {
+    SERVERS("Home", "خانه", Icons.Rounded.Home),
+    TRANSFERS("Transfers", "انتقال‌ها", Icons.Rounded.SwapVert),
+    VAULT("Vault", "گاوصندوق", Icons.Rounded.Lock),
+    SETTINGS("Settings", "تنظیمات", Icons.Rounded.Settings);
+
+    val label: String get() = tr(labelEn, labelFa)
 }
 
 /** Same authenticator set used by Settings and the lock screen prompt (all biometrics). */
@@ -435,14 +445,14 @@ private fun biometricErrorMessage(code: Int, fallback: String): String? = when (
     BiometricPrompt.ERROR_NEGATIVE_BUTTON,
     BiometricPrompt.ERROR_CANCELED -> null
     BiometricPrompt.ERROR_LOCKOUT ->
-        "حسگر اثر انگشت موقتاً قفل شده؛ از رمز ۴ رقمی استفاده کنید"
+        tr("Fingerprint sensor is temporarily locked; use your 4-digit PIN", "حسگر اثر انگشت موقتاً قفل شده؛ از رمز ۴ رقمی استفاده کنید")
     BiometricPrompt.ERROR_LOCKOUT_PERMANENT ->
-        "ورود با اثر انگشت قفل شده؛ ابتدا با رمز دستگاه باز کنید"
+        tr("Fingerprint unlock is locked; unlock the device with your PIN first", "ورود با اثر انگشت قفل شده؛ ابتدا با رمز دستگاه باز کنید")
     BiometricPrompt.ERROR_HW_UNAVAILABLE,
     BiometricPrompt.ERROR_HW_NOT_PRESENT,
     BiometricPrompt.ERROR_NO_BIOMETRICS ->
-        "اثر انگشت در این دستگاه فعال نیست؛ از رمز ۴ رقمی استفاده کنید"
-    else -> fallback.ifBlank { "ورود با اثر انگشت ناموفق بود؛ دوباره تلاش کنید" }
+        tr("Fingerprint is not available on this device; use your 4-digit PIN", "اثر انگشت در این دستگاه فعال نیست؛ از رمز ۴ رقمی استفاده کنید")
+    else -> fallback.ifBlank { tr("Fingerprint unlock failed; please try again", "ورود با اثر انگشت ناموفق بود؛ دوباره تلاش کنید") }
 }
 
 private fun promptBiometric(
@@ -455,7 +465,7 @@ private fun promptBiometric(
     if (!available) {
         onError(
             BIOMETRIC_ERROR_UNAVAILABLE,
-            "اثر انگشت در این دستگاه فعال نیست؛ از رمز ۴ رقمی استفاده کنید"
+            tr("Fingerprint is not available on this device; use your 4-digit PIN", "اثر انگشت در این دستگاه فعال نیست؛ از رمز ۴ رقمی استفاده کنید")
         )
         return
     }
@@ -474,9 +484,9 @@ private fun promptBiometric(
         }
     )
     val info = BiometricPrompt.PromptInfo.Builder()
-        .setTitle("قفل برنامه")
-        .setSubtitle("برای ورود، اثر انگشت خود را بزنید یا رمز ۴ رقمی را وارد کنید")
-        .setNegativeButtonText("ورود با رمز")
+        .setTitle(tr("App lock", "قفل برنامه"))
+        .setSubtitle(tr("Scan your fingerprint or enter your 4-digit PIN to continue", "برای ورود، اثر انگشت خود را بزنید یا رمز ۴ رقمی را وارد کنید"))
+        .setNegativeButtonText(tr("Use PIN", "ورود با رمز"))
         .setAllowedAuthenticators(BIOMETRIC_AUTHENTICATORS)
         .build()
     try {
@@ -484,7 +494,7 @@ private fun promptBiometric(
     } catch (e: Exception) {
         onError(
             BIOMETRIC_ERROR_UNAVAILABLE,
-            "نمایش اثر انگشت ممکن نشد؛ از رمز ۴ رقمی استفاده کنید"
+            tr("Could not show the fingerprint prompt; use your 4-digit PIN", "نمایش اثر انگشت ممکن نشد؛ از رمز ۴ رقمی استفاده کنید")
         )
     }
 }

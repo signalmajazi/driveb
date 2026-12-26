@@ -1,5 +1,7 @@
 package ir.driveb.app.ui.screens
 
+import ir.driveb.app.i18n.trNumber
+import ir.driveb.app.i18n.tr
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -37,11 +39,13 @@ import java.security.MessageDigest
 
 enum class BrowserPane { REMOTE, LOCAL }
 
-enum class SortField(val label: String) {
-    NAME("نام"),
-    SIZE("حجم"),
-    DATE("تاریخ"),
-    TYPE("نوع")
+enum class SortField(private val labelEn: String, private val labelFa: String) {
+    NAME("Name", "نام"),
+    SIZE("Size", "حجم"),
+    DATE("Date", "تاریخ"),
+    TYPE("Type", "نوع");
+
+    val label: String get() = tr(labelEn, labelFa)
 }
 
 sealed interface PreviewData {
@@ -151,7 +155,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 val localDir = withContext(Dispatchers.IO) { LocalStorage.downloadDir(app) }
                 val server = repo.get(id)
                 if (server == null) {
-                    _state.update { it.copy(error = "سرور پیدا نشد") }
+                    _state.update { it.copy(error = tr("Server not found", "سرور پیدا نشد")) }
                     return@launch
                 }
                 val bookmarks = runCatching { settingsRepo.bookmarks()[id] ?: emptyList() }.getOrDefault(emptyList())
@@ -175,7 +179,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message ?: "خطا در باز کردن سرور") }
+                _state.update { it.copy(error = e.message ?: tr("Could not open the server", "خطا در باز کردن سرور")) }
             }
         }
     }
@@ -328,7 +332,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             _state.update {
                 it.copy(
                     loading = false,
-                    error = e.message ?: "خطا در دریافت لیست فایل‌ها",
+                    error = e.message ?: tr("Could not load the file list", "خطا در دریافت لیست فایل‌ها"),
                     remoteFiles = fallback?.let { c -> sortRemote(c, it.sortBy, it.sortAscending) } ?: it.remoteFiles,
                     selected = emptySet()
                 )
@@ -403,14 +407,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val s = _state.value
         val server = s.server ?: return
         if (s.pane != BrowserPane.REMOTE) {
-            _state.update { it.copy(message = "کپی لینک فقط برای فایل‌های روی سرور است") }
+            _state.update { it.copy(message = tr("Link copying is only available for files on the server", "کپی لینک فقط برای فایل‌های روی سرور است")) }
             return
         }
         val items = selectedRemote()
         if (items.isEmpty()) return
         val urls = items.map { PublicLinks.urlFor(server, it.path) }
         _state.update {
-            it.copy(linkInfo = LinkInfo(name = if (items.size == 1) items.first().name else "${items.size} فایل", urls = urls))
+            it.copy(linkInfo = LinkInfo(name = if (items.size == 1) items.first().name else tr("${items.size} files", "${trNumber(items.size)} فایل"), urls = urls))
         }
     }
 
@@ -433,7 +437,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 (item as LocalFileItem).path
             }
         }
-        copyText(text, "مسیر فایل", "مسیر فایل کپی شد")
+        copyText(text, tr("File path", "مسیر فایل"), tr("File path copied", "مسیر فایل کپی شد"))
     }
 
     fun showProperties() {
@@ -516,7 +520,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         st
                     }
                 }
-                _state.update { it.copy(message = e.message ?: "محاسبه هش ناموفق بود") }
+                _state.update { it.copy(message = e.message ?: tr("Hash calculation failed", "محاسبه هش ناموفق بود")) }
             }
         }
     }
@@ -529,7 +533,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (s.pane == BrowserPane.REMOTE && remoteItems.isEmpty()) return
         if (s.pane == BrowserPane.LOCAL && localItems.isEmpty()) return
         viewModelScope.launch {
-            _state.update { it.copy(busyText = "در حال محاسبه حجم...") }
+            _state.update { it.copy(busyText = tr("Calculating size...", "در حال محاسبه حجم...")) }
             try {
                 val total = withContext(Dispatchers.IO) {
                     if (s.pane == BrowserPane.REMOTE) {
@@ -561,10 +565,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 _state.update {
-                    it.copy(busyText = null, message = "حجم کل: ${Format.size(total)}")
+                    it.copy(busyText = null, message = tr("Total size: ${Format.size(total)}", "حجم کل: ${Format.size(total)}"))
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(busyText = null, message = e.message ?: "محاسبه حجم ناموفق بود") }
+                _state.update { it.copy(busyText = null, message = e.message ?: tr("Size calculation failed", "محاسبه حجم ناموفق بود")) }
             }
         }
     }
@@ -574,7 +578,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun toggleBookmarkCurrent() {
         val s = _state.value
         if (s.pane != BrowserPane.REMOTE) {
-            _state.update { it.copy(message = "بوک‌مارک فقط برای پوشه‌های سرور است") }
+            _state.update { it.copy(message = tr("Bookmarks are only for server folders", "بوک‌مارک فقط برای پوشه‌های سرور است")) }
             return
         }
         val path = s.remotePath.ifBlank { "/" }
@@ -592,7 +596,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             _state.update {
                 it.copy(
                     bookmarks = list,
-                    message = if (added) "پوشه به بوک‌مارک‌ها اضافه شد" else "از بوک‌مارک‌ها حذف شد"
+                    message = if (added) tr("Folder added to bookmarks", "پوشه به بوک‌مارک‌ها اضافه شد") else tr("Removed from bookmarks", "از بوک‌مارک‌ها حذف شد")
                 )
             }
         }
@@ -610,7 +614,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             } catch (e: Exception) {
                 _state.value.bookmarks
             }
-            _state.update { it.copy(bookmarks = list, message = "بوک‌مارک حذف شد") }
+            _state.update { it.copy(bookmarks = list, message = tr("Bookmark removed", "بوک‌مارک حذف شد")) }
         }
     }
 
@@ -653,15 +657,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     it.copy(
                         searching = false,
                         searchResults = results,
-                        message = if (results.isEmpty()) "نتیجه‌ای در پوشه‌های زیرین پیدا نشد"
-                        else "${results.size} نتیجه در پوشه‌های زیرین پیدا شد"
+                        message = if (results.isEmpty()) tr("No results found in subfolders", "نتیجه‌ای در پوشه‌های زیرین پیدا نشد")
+                        else tr("${results.size} results found in subfolders", "${trNumber(results.size)} نتیجه در پوشه‌های زیرین پیدا شد")
                     )
                 }
             } catch (e: CancellationException) {
                 _state.update { it.copy(searching = false) }
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(searching = false, message = e.message ?: "جستجو ناموفق بود") }
+                _state.update { it.copy(searching = false, message = e.message ?: tr("Search failed", "جستجو ناموفق بود")) }
             }
         }
     }
@@ -733,12 +737,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 remoteCache.clear()
-                _state.update { it.copy(editor = null, message = "فایل ذخیره شد") }
+                _state.update { it.copy(editor = null, message = tr("File saved", "فایل ذخیره شد")) }
                 if (editor.isRemote) loadRemoteInternal(showBusy = false) else loadLocalInternal()
             } catch (e: Exception) {
                 _state.update { s ->
                     val current = s.editor ?: return@update s
-                    s.copy(editor = current.copy(saving = false), message = e.message ?: "ذخیره فایل ناموفق بود")
+                    s.copy(editor = current.copy(saving = false), message = e.message ?: tr("Saving the file failed", "ذخیره فایل ناموفق بود"))
                 }
             }
         }
@@ -752,7 +756,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val items = selectedLocal()
         if (items.isEmpty()) return
         viewModelScope.launch {
-            _state.update { it.copy(busyText = "در حال ساخت فایل ZIP...") }
+            _state.update { it.copy(busyText = tr("Creating ZIP...", "در حال ساخت فایل ZIP...")) }
             try {
                 val first = File(items.first().path)
                 val targetDir = first.parentFile ?: File(s.localPath)
@@ -764,12 +768,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     it.copy(
                         busyText = null,
                         selected = emptySet(),
-                        message = "$count فایل در ${outFile.name} فشرده شد"
+                        message = tr("$count files compressed into ${outFile.name}", "${trNumber(count)} فایل در ${outFile.name} فشرده شد")
                     )
                 }
                 loadLocalInternal()
             } catch (e: Exception) {
-                _state.update { it.copy(busyText = null, message = e.message ?: "ساخت ZIP ناموفق بود") }
+                _state.update { it.copy(busyText = null, message = e.message ?: tr("Creating the ZIP failed", "ساخت ZIP ناموفق بود")) }
             }
         }
     }
@@ -780,11 +784,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val path = s.selected.firstOrNull() ?: return
         val item = s.localFiles.firstOrNull { it.path == path } ?: return
         if (item.isDirectory || !item.name.lowercase().endsWith(".zip")) {
-            _state.update { it.copy(message = "فقط فایل‌های ZIP قابل استخراج هستند") }
+            _state.update { it.copy(message = tr("Only ZIP files can be extracted", "فقط فایل‌های ZIP قابل استخراج هستند")) }
             return
         }
         viewModelScope.launch {
-            _state.update { it.copy(busyText = "در حال استخراج ZIP...") }
+            _state.update { it.copy(busyText = tr("Extracting ZIP...", "در حال استخراج ZIP...")) }
             try {
                 val source = File(item.path)
                 val baseName = item.name.substring(0, item.name.length - 4).ifBlank { "archive" }
@@ -797,12 +801,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     it.copy(
                         busyText = null,
                         selected = emptySet(),
-                        message = "$count فایل استخراج شد"
+                        message = tr("$count files extracted", "${trNumber(count)} فایل استخراج شد")
                     )
                 }
                 loadLocalInternal()
             } catch (e: Exception) {
-                _state.update { it.copy(busyText = null, message = e.message ?: "استخراج ZIP ناموفق بود") }
+                _state.update { it.copy(busyText = null, message = e.message ?: tr("Extracting the ZIP failed", "استخراج ZIP ناموفق بود")) }
             }
         }
     }
@@ -886,7 +890,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (file.isDirectory) return
         val server = _state.value.server ?: return
         viewModelScope.launch {
-            _state.update { it.copy(busyText = "در حال آماده‌سازی پیش‌نمایش...") }
+            _state.update { it.copy(busyText = tr("Preparing preview...", "در حال آماده‌سازی پیش‌نمایش...")) }
             try {
                 val preview = withContext(Dispatchers.IO) {
                     val client = ConnectionManager.getClient(server)
@@ -914,10 +918,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
                 _state.update { it.copy(busyText = null, preview = preview) }
                 if (preview == null) {
-                    _state.update { it.copy(message = "پیش‌نمایش این نوع فایل پشتیبانی نمی‌شود") }
+                    _state.update { it.copy(message = tr("Preview is not supported for this file type", "پیش‌نمایش این نوع فایل پشتیبانی نمی‌شود")) }
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(busyText = null, message = e.message ?: "خطا در پیش‌نمایش") }
+                _state.update { it.copy(busyText = null, message = e.message ?: tr("Preview failed", "خطا در پیش‌نمایش")) }
             }
         }
     }
@@ -945,7 +949,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
             }
-            else -> _state.update { it.copy(message = "پیش‌نمایش این نوع فایل پشتیبانی نمی‌شود") }
+            else -> _state.update { it.copy(message = tr("Preview is not supported for this file type", "پیش‌نمایش این نوع فایل پشتیبانی نمی‌شود")) }
         }
     }
 
@@ -969,9 +973,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         count++
                     }
                 }
-                _state.update { it.copy(selected = emptySet(), message = "$count فایل به صف دانلود اضافه شد") }
+                _state.update { it.copy(selected = emptySet(), message = tr("$count files added to the download queue", "${trNumber(count)} فایل به صف دانلود اضافه شد")) }
             } catch (e: Exception) {
-                _state.update { it.copy(message = e.message ?: "خطا در دانلود") }
+                _state.update { it.copy(message = e.message ?: tr("Download failed", "خطا در دانلود")) }
             }
         }
     }
@@ -1017,9 +1021,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 remoteCache.clear()
-                _state.update { it.copy(selected = emptySet(), message = "$count فایل به صف آپلود اضافه شد") }
+                _state.update { it.copy(selected = emptySet(), message = tr("$count files added to the upload queue", "${trNumber(count)} فایل به صف آپلود اضافه شد")) }
             } catch (e: Exception) {
-                _state.update { it.copy(message = e.message ?: "خطا در آپلود") }
+                _state.update { it.copy(message = e.message ?: tr("Upload failed", "خطا در آپلود")) }
             }
         }
     }
@@ -1046,12 +1050,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val server = _state.value.server ?: return
         val clean = url.trim()
         if (!clean.startsWith("http://", true) && !clean.startsWith("https://", true)) {
-            _state.update { it.copy(error = "لینک باید با http:// یا https:// شروع شود") }
+            _state.update { it.copy(error = tr("The link must start with http:// or https://", "لینک باید با http:// یا https:// شروع شود")) }
             return
         }
         transferManager.uploadFromUrl(server, clean, _state.value.remotePath, fileName)
         remoteCache.clear()
-        _state.update { it.copy(message = "آپلود از لینک به صف اضافه شد") }
+        _state.update { it.copy(message = tr("URL upload added to the queue", "آپلود از لینک به صف اضافه شد")) }
     }
 
     fun uploadExternalFiles(files: List<File>) {
@@ -1060,7 +1064,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val remoteTarget = _state.value.remotePath
         files.forEach { transferManager.upload(server, it, remoteTarget) }
         remoteCache.clear()
-        _state.update { it.copy(message = "${files.size} فایل به صف آپلود اضافه شد") }
+        _state.update { it.copy(message = tr("${files.size} files added to the upload queue", "${trNumber(files.size)} فایل به صف آپلود اضافه شد")) }
     }
 
     // ---------- File operations ----------
@@ -1080,11 +1084,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     }
                     remoteCache.clear()
                     _state.update {
-                        it.copy(loading = false, selected = emptySet(), message = "${paths.size} مورد حذف شد", searchResults = null)
+                        it.copy(loading = false, selected = emptySet(), message = tr("${paths.size} items deleted", "${trNumber(paths.size)} مورد حذف شد"), searchResults = null)
                     }
                     loadRemoteInternal(showBusy = false)
                 } catch (e: Exception) {
-                    _state.update { it.copy(loading = false, error = e.message ?: "خطا در حذف") }
+                    _state.update { it.copy(loading = false, error = e.message ?: tr("Delete failed", "خطا در حذف")) }
                     loadRemoteInternal(showBusy = false)
                 }
             }
@@ -1097,7 +1101,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 _state.update {
-                    it.copy(selected = emptySet(), message = "${items.size} مورد حذف شد")
+                    it.copy(selected = emptySet(), message = tr("${items.size} items deleted", "${trNumber(items.size)} مورد حذف شد"))
                 }
                 loadLocalInternal()
             }
@@ -1121,11 +1125,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     }
                     remoteCache.clear()
                     _state.update {
-                        it.copy(loading = false, selected = emptySet(), message = "تغییر نام انجام شد", searchResults = null)
+                        it.copy(loading = false, selected = emptySet(), message = tr("Renamed", "تغییر نام انجام شد"), searchResults = null)
                     }
                     loadRemoteInternal(showBusy = false)
                 } catch (e: Exception) {
-                    _state.update { it.copy(loading = false, error = e.message ?: "خطا در تغییر نام") }
+                    _state.update { it.copy(loading = false, error = e.message ?: tr("Rename failed", "خطا در تغییر نام")) }
                 }
             }
         } else {
@@ -1133,14 +1137,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             val source = File(item.path)
             val target = File(source.parentFile, name)
             if (target.exists()) {
-                _state.update { it.copy(message = "فایلی با این نام وجود دارد") }
+                _state.update { it.copy(message = tr("A file with this name already exists", "فایلی با این نام وجود دارد")) }
                 return
             }
             val ok = source.renameTo(target)
             _state.update {
                 it.copy(
                     selected = emptySet(),
-                    message = if (ok) "تغییر نام انجام شد" else "تغییر نام ناموفق بود"
+                    message = if (ok) tr("Renamed", "تغییر نام انجام شد") else tr("Renaming failed", "تغییر نام ناموفق بود")
                 )
             }
             loadLocalInternal()
@@ -1159,15 +1163,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 try {
                     withContext(Dispatchers.IO) { ConnectionManager.getClient(server).mkdir(path) }
                     remoteCache.clear()
-                    _state.update { it.copy(loading = false, message = "پوشه ساخته شد") }
+                    _state.update { it.copy(loading = false, message = tr("Folder created", "پوشه ساخته شد")) }
                     loadRemoteInternal(showBusy = false)
                 } catch (e: Exception) {
-                    _state.update { it.copy(loading = false, error = e.message ?: "خطا در ساخت پوشه") }
+                    _state.update { it.copy(loading = false, error = e.message ?: tr("Creating the folder failed", "خطا در ساخت پوشه")) }
                 }
             }
         } else {
             val ok = File(s.localPath, clean).mkdirs()
-            _state.update { it.copy(message = if (ok) "پوشه ساخته شد" else "ساخت پوشه ناموفق بود") }
+            _state.update { it.copy(message = if (ok) tr("Folder created", "پوشه ساخته شد") else tr("Creating the folder failed", "ساخت پوشه ناموفق بود")) }
             loadLocalInternal()
         }
     }
@@ -1186,15 +1190,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                         ConnectionManager.getClient(server).writeText(path, "")
                     }
                     remoteCache.clear()
-                    _state.update { it.copy(loading = false, message = "فایل ساخته شد") }
+                    _state.update { it.copy(loading = false, message = tr("File created", "فایل ساخته شد")) }
                     loadRemoteInternal(showBusy = false)
                 } catch (e: Exception) {
-                    _state.update { it.copy(loading = false, error = e.message ?: "خطا در ساخت فایل") }
+                    _state.update { it.copy(loading = false, error = e.message ?: tr("Creating the file failed", "خطا در ساخت فایل")) }
                 }
             }
         } else {
             val ok = runCatching { File(s.localPath, clean).createNewFile() }.getOrDefault(false)
-            _state.update { it.copy(message = if (ok) "فایل ساخته شد" else "ساخت فایل ناموفق بود") }
+            _state.update { it.copy(message = if (ok) tr("File created", "فایل ساخته شد") else tr("Creating the file failed", "ساخت فایل ناموفق بود")) }
             loadLocalInternal()
         }
     }
@@ -1214,11 +1218,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
                 remoteCache.clear()
                 _state.update {
-                    it.copy(loading = false, selected = emptySet(), message = "دسترسی‌ها تغییر کرد")
+                    it.copy(loading = false, selected = emptySet(), message = tr("Permissions updated", "دسترسی‌ها تغییر کرد"))
                 }
                 loadRemoteInternal(showBusy = false)
             } catch (e: Exception) {
-                _state.update { it.copy(loading = false, error = e.message ?: "خطا در تغییر دسترسی") }
+                _state.update { it.copy(loading = false, error = e.message ?: tr("Changing permissions failed", "خطا در تغییر دسترسی")) }
             }
         }
     }
@@ -1231,7 +1235,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (items.isEmpty()) return
         val targetDir = RemotePaths.normalize(targetPath.ifBlank { "/" })
         viewModelScope.launch {
-            _state.update { it.copy(busyText = "در حال انتقال...") }
+            _state.update { it.copy(busyText = tr("Moving...", "در حال انتقال...")) }
             try {
                 withContext(Dispatchers.IO) {
                     val client = ConnectionManager.getClient(server)
@@ -1242,11 +1246,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
                 remoteCache.clear()
                 _state.update {
-                    it.copy(busyText = null, selected = emptySet(), message = "${items.size} مورد منتقل شد", searchResults = null)
+                    it.copy(busyText = null, selected = emptySet(), message = tr("${items.size} items moved", "${trNumber(items.size)} مورد منتقل شد"), searchResults = null)
                 }
                 loadRemoteInternal(showBusy = false)
             } catch (e: Exception) {
-                _state.update { it.copy(busyText = null, error = e.message ?: "خطا در انتقال") }
+                _state.update { it.copy(busyText = null, error = e.message ?: tr("Move failed", "خطا در انتقال")) }
                 loadRemoteInternal(showBusy = false)
             }
         }
@@ -1258,7 +1262,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val items = selectedRemote()
         if (items.isEmpty()) return
         viewModelScope.launch {
-            _state.update { it.copy(busyText = "در حال انتقال به حافظه محلی...") }
+            _state.update { it.copy(busyText = tr("Moving to local storage...", "در حال انتقال به حافظه محلی...")) }
             try {
                 val targetDir = File(s.localPath).apply { mkdirs() }
                 var count = 0
@@ -1278,12 +1282,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
                 remoteCache.clear()
                 _state.update {
-                    it.copy(busyText = null, selected = emptySet(), message = "$count مورد منتقل شد", searchResults = null)
+                    it.copy(busyText = null, selected = emptySet(), message = tr("$count items moved", "${trNumber(count)} مورد منتقل شد"), searchResults = null)
                 }
                 loadLocalInternal()
                 loadRemoteInternal(showBusy = false)
             } catch (e: Exception) {
-                _state.update { it.copy(busyText = null, error = e.message ?: "خطا در انتقال") }
+                _state.update { it.copy(busyText = null, error = e.message ?: tr("Move failed", "خطا در انتقال")) }
                 loadLocalInternal()
                 loadRemoteInternal(showBusy = false)
             }
@@ -1315,7 +1319,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         if (items.isEmpty()) return
         val remoteTarget = s.remotePath
         viewModelScope.launch {
-            _state.update { it.copy(busyText = "در حال انتقال به سرور...") }
+            _state.update { it.copy(busyText = tr("Moving to the server...", "در حال انتقال به سرور...")) }
             try {
                 var count = 0
                 withContext(Dispatchers.IO) {
@@ -1340,12 +1344,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
                 remoteCache.clear()
                 _state.update {
-                    it.copy(busyText = null, selected = emptySet(), message = "$count مورد منتقل شد")
+                    it.copy(busyText = null, selected = emptySet(), message = tr("$count items moved", "${trNumber(count)} مورد منتقل شد"))
                 }
                 loadLocalInternal()
                 loadRemoteInternal(showBusy = false)
             } catch (e: Exception) {
-                _state.update { it.copy(busyText = null, error = e.message ?: "خطا در انتقال") }
+                _state.update { it.copy(busyText = null, error = e.message ?: tr("Move failed", "خطا در انتقال")) }
                 loadLocalInternal()
                 loadRemoteInternal(showBusy = false)
             }

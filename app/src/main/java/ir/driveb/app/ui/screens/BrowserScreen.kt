@@ -1,5 +1,7 @@
 package ir.driveb.app.ui.screens
 
+import ir.driveb.app.i18n.trNumber
+import ir.driveb.app.i18n.tr
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -194,7 +196,7 @@ fun BrowserScreen(
         state.remotePath
     } else {
         val relative = state.localPath.removePrefix(state.localRoot)
-        "حافظه برنامه" + if (relative.isEmpty()) "/" else relative
+        tr("App storage", "حافظه برنامه") + if (relative.isEmpty()) "/" else relative
     }
     val canGoUp = if (isRemote) state.remotePath.trimEnd('/').isNotEmpty() && state.remotePath != "/"
     else state.localPath != state.localRoot && state.localPath.length > state.localRoot.length
@@ -226,16 +228,16 @@ fun BrowserScreen(
                 .padding(horizontal = 16.dp)
         ) {
             ScreenHeader(
-                title = server?.name?.ifBlank { server.host } ?: "مدیریت فایل",
+                title = server?.name?.ifBlank { server.host } ?: tr("File manager", "مدیریت فایل"),
                 subtitle = server?.let { "${it.host}:${it.port} • ${it.protocol.label}" },
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = { viewModel.refresh() }) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "بروزرسانی")
+                        Icon(Icons.Rounded.Refresh, contentDescription = tr("Refresh", "بروزرسانی"))
                     }
                     Box {
                         IconButton(onClick = { sortMenu = true }) {
-                            Icon(Icons.Rounded.Sort, contentDescription = "مرتب‌سازی")
+                            Icon(Icons.Rounded.Sort, contentDescription = tr("Sort", "مرتب‌سازی"))
                         }
                         DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                             SortField.entries.forEach { field ->
@@ -256,11 +258,11 @@ fun BrowserScreen(
                     }
                     Box {
                         IconButton(onClick = { moreMenu = true }) {
-                            Icon(Icons.Rounded.MoreVert, contentDescription = "بیشتر")
+                            Icon(Icons.Rounded.MoreVert, contentDescription = tr("More", "بیشتر"))
                         }
                         DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
                             DropdownMenuItem(
-                                text = { Text(if (state.showGrid) "نمای فهرستی" else "نمای شبکه‌ای") },
+                                text = { Text(if (state.showGrid) tr("List view", "نمای فهرستی") else tr("Grid view", "نمای شبکه‌ای")) },
                                 leadingIcon = {
                                     Icon(
                                         if (state.showGrid) Icons.Rounded.ViewList else Icons.Rounded.GridView,
@@ -276,7 +278,7 @@ fun BrowserScreen(
                                 val current = state.remotePath.ifBlank { "/" }
                                 val isBookmarked = current in state.bookmarks
                                 DropdownMenuItem(
-                                    text = { Text(if (isBookmarked) "حذف از بوک‌مارک" else "بوک‌مارک این پوشه") },
+                                    text = { Text(if (isBookmarked) tr("Remove bookmark", "حذف از بوک‌مارک") else tr("Bookmark this folder", "بوک‌مارک این پوشه")) },
                                     leadingIcon = {
                                         Icon(
                                             if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
@@ -290,7 +292,7 @@ fun BrowserScreen(
                                 )
                                 if (state.bookmarks.isNotEmpty()) {
                                     DropdownMenuItem(
-                                        text = { Text("پوشه‌های بوک‌مارک‌شده") },
+                                        text = { Text(tr("Bookmarked folders", "پوشه‌های بوک‌مارک‌شده")) },
                                         leadingIcon = { Icon(Icons.Rounded.Bookmark, contentDescription = null) },
                                         onClick = {
                                             moreMenu = false
@@ -300,7 +302,7 @@ fun BrowserScreen(
                                 }
                                 if (state.search.isNotBlank()) {
                                     DropdownMenuItem(
-                                        text = { Text("جستجوی عمیق در همه پوشه‌ها") },
+                                        text = { Text(tr("Deep search in all folders", "جستجوی عمیق در همه پوشه‌ها")) },
                                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                                         onClick = {
                                             moreMenu = false
@@ -309,16 +311,16 @@ fun BrowserScreen(
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text("کپی مسیر پوشه فعلی") },
+                                    text = { Text(tr("Copy current folder path", "کپی مسیر پوشه فعلی")) },
                                     leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
                                     onClick = {
                                         moreMenu = false
-                                        viewModel.copyText(current, "مسیر پوشه", "مسیر پوشه کپی شد")
+                                        viewModel.copyText(current, tr("Folder path", "مسیر پوشه"), tr("Folder path copied", "مسیر پوشه کپی شد"))
                                     }
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("پرش به مسیر...") },
+                                text = { Text(tr("Go to path...", "پرش به مسیر...")) },
                                 leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
                                 onClick = {
                                     moreMenu = false
@@ -333,14 +335,14 @@ fun BrowserScreen(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PaneButton(
-                    text = "سرور",
+                    text = tr("Server", "سرور"),
                     icon = Icons.Rounded.Folder,
                     active = isRemote,
                     onClick = { viewModel.setPane(BrowserPane.REMOTE) },
                     modifier = Modifier.weight(1f)
                 )
                 PaneButton(
-                    text = "حافظه محلی",
+                    text = tr("Local storage", "حافظه محلی"),
                     icon = Icons.Rounded.Download,
                     active = !isRemote,
                     onClick = { viewModel.setPane(BrowserPane.LOCAL) },
@@ -361,7 +363,7 @@ fun BrowserScreen(
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
                             Icons.Rounded.ArrowUpward,
-                            contentDescription = "پوشه بالاتر",
+                            contentDescription = tr("Parent folder", "پوشه بالاتر"),
                             tint = if (canGoUp) MaterialTheme.colorScheme.onSurface
                             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                         )
@@ -400,7 +402,7 @@ fun BrowserScreen(
                 AppTextField(
                     value = state.search,
                     onValueChange = { viewModel.setSearch(it) },
-                    label = "جستجو در این پوشه...",
+                    label = tr("Search this folder...", "جستجو در این پوشه..."),
                     leadingIcon = Icons.Rounded.Search,
                     modifier = Modifier.weight(1f)
                 )
@@ -422,7 +424,7 @@ fun BrowserScreen(
                                 Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                             }
                             Spacer(Modifier.width(4.dp))
-                            Text("عمیق", style = MaterialTheme.typography.labelMedium)
+                            Text(tr("Deep", "عمیق"), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -443,11 +445,14 @@ fun BrowserScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "نتایج جستجوی عمیق: ${searchResults.size} مورد",
+                            tr(
+                                "Deep search results: ${searchResults.size} items",
+                                "نتایج جستجوی عمیق: ${trNumber(searchResults.size)} مورد"
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = { viewModel.clearSearchResults() }) { Text("بازگشت به پوشه") }
+                        TextButton(onClick = { viewModel.clearSearchResults() }) { Text(tr("Back to folder", "بازگشت به پوشه")) }
                     }
                 }
             }
@@ -478,7 +483,7 @@ fun BrowserScreen(
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = { viewModel.clearMessage() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "بستن", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Close, contentDescription = tr("Close", "بستن"), modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -500,18 +505,18 @@ fun BrowserScreen(
                             verticalArrangement = Arrangement.Center
                         ) {
                             EmptyState(
-                                title = "مشکلی پیش آمد",
+                                title = tr("Something went wrong", "مشکلی پیش آمد"),
                                 subtitle = state.error ?: "",
                                 icon = Icons.Rounded.ErrorOutline
                             )
-                            TextButton(onClick = { viewModel.refresh() }) { Text("تلاش مجدد") }
+                            TextButton(onClick = { viewModel.refresh() }) { Text(tr("Retry", "تلاش مجدد")) }
                         }
                     }
                     !hasItems -> {
                         EmptyState(
-                            title = if (state.search.isBlank()) "این پوشه خالی است" else "نتیجه‌ای پیدا نشد",
-                            subtitle = if (state.search.isBlank()) "با دکمه + پوشه یا فایل جدید بسازید یا فایل آپلود کنید."
-                            else "عبارت جستجو را تغییر دهید.",
+                            title = if (state.search.isBlank()) tr("This folder is empty", "این پوشه خالی است") else tr("No results found", "نتیجه‌ای پیدا نشد"),
+                            subtitle = if (state.search.isBlank()) tr("Use the + button to create a folder or file, or upload a file.", "با دکمه + پوشه یا فایل جدید بسازید یا فایل آپلود کنید.")
+                            else tr("Try a different search term.", "عبارت جستجو را تغییر دهید."),
                             icon = Icons.Rounded.Folder
                         )
                     }
@@ -557,7 +562,7 @@ fun BrowserScreen(
                                 val (icon, tint) = fileVisual(file.name, file.isDirectory)
                                 FileTile(
                                     name = file.name,
-                                    subtitle = if (file.isDirectory) "پوشه" else Format.size(file.size),
+                                    subtitle = if (file.isDirectory) tr("Folder", "پوشه") else Format.size(file.size),
                                     icon = icon,
                                     tint = tint,
                                     selected = file.path in state.selected,
@@ -583,7 +588,7 @@ fun BrowserScreen(
                                 val (icon, tint) = fileVisual(file.name, file.isDirectory)
                                 FileTile(
                                     name = file.name,
-                                    subtitle = if (file.isDirectory) "پوشه" else Format.size(file.size),
+                                    subtitle = if (file.isDirectory) tr("Folder", "پوشه") else Format.size(file.size),
                                     icon = icon,
                                     tint = tint,
                                     selected = file.path in state.selected,
@@ -626,7 +631,7 @@ fun BrowserScreen(
                                     val (icon, tint) = fileVisual(file.name, file.isDirectory)
                                     FileRow(
                                         name = file.name,
-                                        subtitle = if (file.isDirectory) "پوشه" else "${Format.size(file.size)} • ${Format.date(file.modifiedAt)}",
+                                        subtitle = if (file.isDirectory) tr("Folder", "پوشه") else "${Format.size(file.size)} • ${Format.date(file.modifiedAt)}",
                                         icon = icon,
                                         tint = tint,
                                         isDirectory = file.isDirectory,
@@ -650,43 +655,43 @@ fun BrowserScreen(
         if (state.selected.isNotEmpty()) {
             val actions = buildList {
                 if (isRemote) {
-                    add(FileAction(Icons.Rounded.Download, "دانلود") { viewModel.downloadSelected() })
-                    add(FileAction(Icons.Rounded.Link, "کپی لینک") { viewModel.copyLinkSelected() })
-                    add(FileAction(Icons.Rounded.SwapHoriz, "انتقال") { viewModel.moveRemoteToLocal() })
-                    add(FileAction(Icons.Rounded.DriveFileMove, "انتقال به") { dialog = BrowserDialog.MOVE_TO })
-                    add(FileAction(Icons.Rounded.Straighten, "حجم کل") { viewModel.calculateSelectedSize() })
+                    add(FileAction(Icons.Rounded.Download, tr("Download", "دانلود")) { viewModel.downloadSelected() })
+                    add(FileAction(Icons.Rounded.Link, tr("Copy link", "کپی لینک")) { viewModel.copyLinkSelected() })
+                    add(FileAction(Icons.Rounded.SwapHoriz, tr("Move", "انتقال")) { viewModel.moveRemoteToLocal() })
+                    add(FileAction(Icons.Rounded.DriveFileMove, tr("Move to", "انتقال به")) { dialog = BrowserDialog.MOVE_TO })
+                    add(FileAction(Icons.Rounded.Straighten, tr("Total size", "حجم کل")) { viewModel.calculateSelectedSize() })
                 } else {
-                    add(FileAction(Icons.Rounded.Upload, "آپلود") { viewModel.uploadSelected() })
-                    add(FileAction(Icons.Rounded.SwapHoriz, "انتقال") { viewModel.moveLocalToRemote() })
+                    add(FileAction(Icons.Rounded.Upload, tr("Upload", "آپلود")) { viewModel.uploadSelected() })
+                    add(FileAction(Icons.Rounded.SwapHoriz, tr("Move", "انتقال")) { viewModel.moveLocalToRemote() })
                     add(FileAction(Icons.Rounded.Archive, "ZIP") { viewModel.zipSelectedLocal() })
                     if (state.selected.size == 1 &&
                         state.selected.first().lowercase().endsWith(".zip")
                     ) {
-                        add(FileAction(Icons.Rounded.FolderOpen, "استخراج") {
+                        add(FileAction(Icons.Rounded.FolderOpen, tr("Extract", "استخراج")) {
                             viewModel.extractSelectedLocal()
                         })
                     }
                     if (state.selected.size == 1) {
                         val localFile = File(state.selected.first())
                         if (localFile.isFile) {
-                            add(FileAction(Icons.Rounded.OpenInNew, "بازکردن") {
+                            add(FileAction(Icons.Rounded.OpenInNew, tr("Open", "بازکردن")) {
                                 openLocalWithExternal(context, localFile)
                             })
-                            add(FileAction(Icons.Rounded.Share, "اشتراک") {
+                            add(FileAction(Icons.Rounded.Share, tr("Share", "اشتراک")) {
                                 shareLocalFile(context, localFile)
                             })
                         }
                     }
                 }
-                add(FileAction(Icons.Rounded.ContentCopy, "کپی مسیر") { viewModel.copySelectedPath() })
+                add(FileAction(Icons.Rounded.ContentCopy, tr("Copy path", "کپی مسیر")) { viewModel.copySelectedPath() })
                 if (state.selected.size == 1) {
-                    add(FileAction(Icons.Rounded.Info, "مشخصات") { viewModel.showProperties() })
-                    add(FileAction(Icons.Rounded.Edit, "تغییر نام") { dialog = BrowserDialog.RENAME })
+                    add(FileAction(Icons.Rounded.Info, tr("Properties", "مشخصات")) { viewModel.showProperties() })
+                    add(FileAction(Icons.Rounded.Edit, tr("Rename", "تغییر نام")) { dialog = BrowserDialog.RENAME })
                 }
                 if (isRemote) {
-                    add(FileAction(Icons.Rounded.Lock, "دسترسی") { dialog = BrowserDialog.CHMOD })
+                    add(FileAction(Icons.Rounded.Lock, tr("Permissions", "دسترسی")) { dialog = BrowserDialog.CHMOD })
                 }
-                add(FileAction(Icons.Rounded.Delete, "حذف", isError = true) {
+                add(FileAction(Icons.Rounded.Delete, tr("Delete", "حذف"), isError = true) {
                     if (appSettings.confirmDelete) dialog = BrowserDialog.DELETE
                     else viewModel.deleteSelected()
                 })
@@ -704,15 +709,15 @@ fun BrowserScreen(
                 Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "${state.selected.size} مورد انتخاب شد",
+                            text = tr("${state.selected.size} selected", "${trNumber(state.selected.size)} مورد انتخاب شد"),
                             style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(start = 6.dp)
                         )
-                        TextButton(onClick = { viewModel.selectAll() }) { Text("انتخاب همه") }
+                        TextButton(onClick = { viewModel.selectAll() }) { Text(tr("Select all", "انتخاب همه")) }
                         IconButton(onClick = { viewModel.clearSelection() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "لغو انتخاب")
+                            Icon(Icons.Rounded.Close, contentDescription = tr("Clear selection", "لغو انتخاب"))
                         }
                     }
                     actions.chunked(4).forEach { rowActions ->
@@ -759,12 +764,12 @@ fun BrowserScreen(
                         .background(BrandGradient, RoundedCornerShape(20.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "افزودن", modifier = Modifier.size(28.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = tr("Add", "افزودن"), modifier = Modifier.size(28.dp))
                 }
             }
             DropdownMenu(expanded = fabMenu, onDismissRequest = { fabMenu = false }) {
                 DropdownMenuItem(
-                    text = { Text("پوشه جدید") },
+                    text = { Text(tr("New folder", "پوشه جدید")) },
                     leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null) },
                     onClick = {
                         fabMenu = false
@@ -772,7 +777,7 @@ fun BrowserScreen(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("فایل جدید") },
+                    text = { Text(tr("New file", "فایل جدید")) },
                     leadingIcon = { Icon(Icons.Rounded.InsertDriveFile, contentDescription = null) },
                     onClick = {
                         fabMenu = false
@@ -781,7 +786,7 @@ fun BrowserScreen(
                 )
                 if (isRemote) {
                     DropdownMenuItem(
-                        text = { Text("بارگذاری از حافظه گوشی") },
+                        text = { Text(tr("Upload from this phone", "بارگذاری از حافظه گوشی")) },
                         leadingIcon = { Icon(Icons.Rounded.Upload, contentDescription = null) },
                         onClick = {
                             fabMenu = false
@@ -789,7 +794,7 @@ fun BrowserScreen(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("آپلود از لینک مستقیم") },
+                        text = { Text(tr("Upload from URL", "آپلود از لینک مستقیم")) },
                         leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
                         onClick = {
                             fabMenu = false
@@ -827,8 +832,8 @@ fun BrowserScreen(
     // Dialogs
     when (dialog) {
         BrowserDialog.NEW_FOLDER -> TextInputDialog(
-            title = "پوشه جدید",
-            label = "نام پوشه",
+            title = tr("New folder", "پوشه جدید"),
+            label = tr("Folder name", "نام پوشه"),
             initial = "",
             onDismiss = { dialog = null },
             onConfirm = {
@@ -837,8 +842,8 @@ fun BrowserScreen(
             }
         )
         BrowserDialog.NEW_FILE -> TextInputDialog(
-            title = "فایل جدید",
-            label = "نام فایل",
+            title = tr("New file", "فایل جدید"),
+            label = tr("File name", "نام فایل"),
             initial = "",
             onDismiss = { dialog = null },
             onConfirm = {
@@ -854,8 +859,8 @@ fun BrowserScreen(
                 state.localFiles.firstOrNull { it.path == selectedPath }?.name ?: ""
             }
             TextInputDialog(
-                title = "تغییر نام",
-                label = "نام جدید",
+                title = tr("Rename", "تغییر نام"),
+                label = tr("New name", "نام جدید"),
                 initial = originalName,
                 onDismiss = { dialog = null },
                 onConfirm = {
@@ -875,8 +880,8 @@ fun BrowserScreen(
             }
         )
         BrowserDialog.MOVE_TO -> TextInputDialog(
-            title = "انتقال به پوشه دیگر",
-            label = "مسیر پوشه مقصد روی سرور (مثلاً /backup)",
+            title = tr("Move to another folder", "انتقال به پوشه دیگر"),
+            label = tr("Destination folder path on the server (e.g. /backup)", "مسیر پوشه مقصد روی سرور (مثلاً /backup)"),
             initial = state.remotePath,
             onDismiss = { dialog = null },
             onConfirm = {
@@ -885,8 +890,8 @@ fun BrowserScreen(
             }
         )
         BrowserDialog.GO_TO -> TextInputDialog(
-            title = "پرش به مسیر",
-            label = if (isRemote) "مسیر روی سرور (مثال /public_html)" else "مسیر پوشه در حافظه",
+            title = tr("Go to path", "پرش به مسیر"),
+            label = if (isRemote) tr("Path on the server (e.g. /public_html)", "مسیر روی سرور (مثال /public_html)") else tr("Folder path in storage", "مسیر پوشه در حافظه"),
             initial = if (isRemote) state.remotePath else state.localPath,
             onDismiss = { dialog = null },
             onConfirm = {
@@ -904,18 +909,18 @@ fun BrowserScreen(
         )
         BrowserDialog.DELETE -> AlertDialog(
             onDismissRequest = { dialog = null },
-            title = { Text("حذف موارد") },
-            text = { Text("${state.selected.size} مورد انتخاب‌شده برای همیشه حذف شود؟") },
+            title = { Text(tr("Delete items", "حذف موارد")) },
+            text = { Text(tr("${state.selected.size} selected items will be permanently deleted. Continue?", "${trNumber(state.selected.size)} مورد انتخاب‌شده برای همیشه حذف شود؟")) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteSelected()
                     dialog = null
                 }) {
-                    Text("حذف", color = MaterialTheme.colorScheme.error)
+                    Text(tr("Delete", "حذف"), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { dialog = null }) { Text("انصراف") }
+                TextButton(onClick = { dialog = null }) { Text(tr("Cancel", "انصراف")) }
             }
         )
         null -> Unit
@@ -926,7 +931,7 @@ fun BrowserScreen(
     if (linkInfo != null) {
         LinkDialog(
             info = linkInfo,
-            onCopy = { viewModel.copyText(it, "لینک فایل", "لینک کپی شد") },
+            onCopy = { viewModel.copyText(it, tr("File link", "لینک فایل"), tr("Link copied", "لینک کپی شد")) },
             onShare = { shareText(context, it) },
             onDismiss = { viewModel.dismissLinkInfo() }
         )
@@ -937,7 +942,7 @@ fun BrowserScreen(
     if (props != null) {
         PropertiesDialog(
             props = props,
-            onCopy = { text, label -> viewModel.copyText(text, label, "کپی شد") },
+            onCopy = { text, label -> viewModel.copyText(text, label, tr("Copied", "کپی شد")) },
             onHash = { viewModel.computePropertiesHash() },
             onSize = { viewModel.calculateSelectedSize() },
             onDismiss = { viewModel.dismissProperties() }
@@ -948,11 +953,11 @@ fun BrowserScreen(
     if (bookmarksMenu) {
         AlertDialog(
             onDismissRequest = { bookmarksMenu = false },
-            title = { Text("پوشه‌های بوک‌مارک‌شده") },
+            title = { Text(tr("Bookmarked folders", "پوشه‌های بوک‌مارک‌شده")) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     if (state.bookmarks.isEmpty()) {
-                        Text("هنوز پوشه‌ای را بوک‌مارک نکرده‌اید")
+                        Text(tr("No bookmarked folders yet", "هنوز پوشه‌ای را بوک‌مارک نکرده‌اید"))
                     }
                     state.bookmarks.forEach { path ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -966,14 +971,14 @@ fun BrowserScreen(
                                 Text(path, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             IconButton(onClick = { viewModel.removeBookmark(path) }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "حذف بوک‌مارک")
+                                Icon(Icons.Rounded.Delete, contentDescription = tr("Remove bookmark", "حذف بوک‌مارک"))
                             }
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { bookmarksMenu = false }) { Text("بستن") }
+                TextButton(onClick = { bookmarksMenu = false }) { Text(tr("Close", "بستن")) }
             }
         )
     }
@@ -996,7 +1001,7 @@ fun BrowserScreen(
                                     .padding(start = 4.dp)
                             )
                             IconButton(onClick = { viewModel.dismissPreview() }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "بستن")
+                                Icon(Icons.Rounded.Close, contentDescription = tr("Close", "بستن"))
                             }
                         }
                         Spacer(Modifier.height(6.dp))
@@ -1023,17 +1028,17 @@ fun BrowserScreen(
                             .verticalScroll(rememberScrollState())
                     ) {
                         Text(
-                            text = preview.content.ifEmpty { "(فایل خالی است)" },
+                            text = preview.content.ifEmpty { tr("(file is empty)", "(فایل خالی است)") },
                             fontFamily = FontFamily.Monospace,
                             fontSize = 12.sp
                         )
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { viewModel.startEditing(preview) }) { Text("ویرایش") }
+                    TextButton(onClick = { viewModel.startEditing(preview) }) { Text(tr("Edit", "ویرایش")) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { viewModel.dismissPreview() }) { Text("بستن") }
+                    TextButton(onClick = { viewModel.dismissPreview() }) { Text(tr("Close", "بستن")) }
                 }
             )
             is PreviewData.Media -> MediaPlayerDialog(
@@ -1062,7 +1067,7 @@ fun BrowserScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { if (!editor.saving) viewModel.closeEditor() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "بستن ویرایشگر")
+                            Icon(Icons.Rounded.Close, contentDescription = tr("Close editor", "بستن ویرایشگر"))
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -1072,8 +1077,8 @@ fun BrowserScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (editor.isRemote) "فایل روی سرور • ${editor.path}"
-                                else "فایل محلی • ${editor.path}",
+                                text = if (editor.isRemote) tr("Server file • ${editor.path}", "فایل روی سرور • ${editor.path}")
+                                else tr("Local file • ${editor.path}", "فایل محلی • ${editor.path}"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -1084,14 +1089,14 @@ fun BrowserScreen(
                             onClick = { viewModel.saveEditor() },
                             enabled = !editor.saving
                         ) {
-                            Text(if (editor.saving) "در حال ذخیره..." else "ذخیره")
+                            Text(if (editor.saving) tr("Saving...", "در حال ذخیره...") else tr("Save", "ذخیره"))
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                     AppTextField(
                         value = editor.content,
                         onValueChange = { viewModel.updateEditorContent(it) },
-                        label = "محتوای فایل",
+                        label = tr("File content", "محتوای فایل"),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -1241,25 +1246,28 @@ private fun UrlUploadDialog(
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("آپلود از لینک مستقیم") },
+        title = { Text(tr("Upload from URL", "آپلود از لینک مستقیم")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "لینک دانلود مستقیم (http یا https) را وارد کنید؛ فایل بدون ذخیره روی گوشی مستقیم داخل پوشه $initialDir روی سرور ذخیره می‌شود.",
+                    tr(
+                        "Enter a direct download link (http or https). The file is saved straight into $initialDir on the server without using phone storage.",
+                        "لینک دانلود مستقیم (http یا https) را وارد کنید؛ فایل بدون ذخیره روی گوشی مستقیم داخل پوشه $initialDir روی سرور ذخیره می‌شود."
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 AppTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = "لینک مستقیم فایل",
+                    label = tr("Direct file link", "لینک مستقیم فایل"),
                     leadingIcon = Icons.Rounded.Link,
                     keyboardType = KeyboardType.Uri
                 )
                 AppTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = "نام فایل (اختیاری)"
+                    label = tr("File name (optional)", "نام فایل (اختیاری)")
                 )
             }
         },
@@ -1268,11 +1276,11 @@ private fun UrlUploadDialog(
                 onClick = { onConfirm(url.trim(), name.trim()) },
                 enabled = url.trim().startsWith("http://", true) || url.trim().startsWith("https://", true)
             ) {
-                Text("آپلود")
+                Text(tr("Upload", "آپلود"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancel", "انصراف")) }
         }
     )
 }
@@ -1301,18 +1309,18 @@ private fun TextInputDialog(
                 onClick = { onConfirm(value) },
                 enabled = value.isNotBlank()
             ) {
-                Text("تأیید")
+                Text(tr("Confirm", "تأیید"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancel", "انصراف")) }
         }
     )
 }
 
 private fun remoteSubtitle(file: RemoteFile): String {
     val parts = ArrayList<String>()
-    if (file.isDirectory) parts.add("پوشه") else parts.add(Format.size(file.size))
+    if (file.isDirectory) parts.add(tr("Folder", "پوشه")) else parts.add(Format.size(file.size))
     if (file.modifiedAt > 0L) parts.add(Format.date(file.modifiedAt))
     if (!file.permissions.isNullOrBlank()) parts.add(file.permissions)
     return parts.joinToString(" • ")
@@ -1345,7 +1353,7 @@ private fun BreadcrumbBar(
     onRemoteJump: (String) -> Unit,
     onLocalJump: (String) -> Unit
 ) {
-    val rootLabel = if (isRemote) "/" else "حافظه برنامه"
+    val rootLabel = if (isRemote) "/" else tr("App storage", "حافظه برنامه")
     val relative = if (isRemote) remotePath else localPath.removePrefix(localRoot)
     val segments = relative.split('/').filter { it.isNotBlank() }
     val rootTarget = if (isRemote) "/" else localRoot
@@ -1462,8 +1470,8 @@ private fun ChmodDialog(
         }
     }
     val checks = remember(initialMode) { bits.toList().toMutableStateList() }
-    val labels = listOf("خواندن", "نوشتن", "اجرا")
-    val groups = listOf("مالک", "گروه", "دیگران")
+    val labels = listOf(tr("Read", "خواندن"), tr("Write", "نوشتن"), tr("Execute", "اجرا"))
+    val groups = listOf(tr("Owner", "مالک"), tr("Group", "گروه"), tr("Others", "دیگران"))
     fun octal(): String = (0..2).joinToString("") { group ->
         var value = 0
         if (checks[group * 3]) value += 4
@@ -1473,7 +1481,7 @@ private fun ChmodDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تغییر دسترسی‌ها") },
+        title = { Text(tr("Change permissions", "تغییر دسترسی‌ها")) },
         text = {
             Column {
                 groups.forEachIndexed { groupIndex, groupLabel ->
@@ -1501,7 +1509,7 @@ private fun ChmodDialog(
                 Spacer(Modifier.height(6.dp))
                 val mode = octal()
                 Text(
-                    "کد دسترسی: $mode",
+                    tr("Permission code: $mode", "کد دسترسی: $mode"),
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold
@@ -1509,10 +1517,10 @@ private fun ChmodDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(octal()) }) { Text("اعمال") }
+            TextButton(onClick = { onConfirm(octal()) }) { Text(tr("Apply", "اعمال")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancel", "انصراف")) }
         }
     )
 }
@@ -1529,7 +1537,7 @@ private fun LinkDialog(
         icon = { Icon(Icons.Rounded.Link, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         title = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("لینک عمومی", style = MaterialTheme.typography.titleMedium)
+                Text(tr("Public link", "لینک عمومی"), style = MaterialTheme.typography.titleMedium)
                 Text(
                     info.name,
                     style = MaterialTheme.typography.bodySmall,
@@ -1542,7 +1550,7 @@ private fun LinkDialog(
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "لینک‌های زیر از روی آدرس سرور ساخته شده‌اند. برای دقیق‌تر شدن لینک‌ها، «آدرس عمومی سایت» را در تنظیمات سرور وارد کنید.",
+                    tr("These links are built from the server address. For more accurate links, set the \"Public site URL\" in the server settings.", "لینک‌های زیر از روی آدرس سرور ساخته شده‌اند. برای دقیق‌تر شدن لینک‌ها، «آدرس عمومی سایت» را در تنظیمات سرور وارد کنید."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1558,7 +1566,7 @@ private fun LinkDialog(
                         Column(modifier = Modifier.padding(12.dp)) {
                             if (info.urls.size > 1) {
                                 Text(
-                                    "لینک ${index + 1}",
+                                    tr("Link ${index + 1}", "لینک ${index + 1}"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1576,14 +1584,14 @@ private fun LinkDialog(
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SoftButton(
-                                    text = "کپی",
+                                    text = tr("Copy", "کپی"),
                                     onClick = { onCopy(url) },
                                     icon = Icons.Rounded.ContentCopy,
                                     height = 36,
                                     modifier = Modifier.weight(1f)
                                 )
                                 SoftButton(
-                                    text = "اشتراک",
+                                    text = tr("Share", "اشتراک"),
                                     onClick = { onShare(url) },
                                     icon = Icons.Rounded.Share,
                                     height = 36,
@@ -1597,13 +1605,13 @@ private fun LinkDialog(
         },
         confirmButton = {
             if (info.urls.size > 1) {
-                TextButton(onClick = { onCopy(info.urls.joinToString("\n")) }) { Text("کپی همه لینک‌ها") }
+                TextButton(onClick = { onCopy(info.urls.joinToString("\n")) }) { Text(tr("Copy all links", "کپی همه لینک‌ها")) }
             } else {
-                TextButton(onClick = { onCopy(info.urls.first()) }) { Text("کپی لینک") }
+                TextButton(onClick = { onCopy(info.urls.first()) }) { Text(tr("Copy link", "کپی لینک")) }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("بستن") }
+            TextButton(onClick = onDismiss) { Text(tr("Close", "بستن")) }
         }
     )
 }
@@ -1618,25 +1626,27 @@ private fun PropertiesDialog(
 ) {
     val mime = mimeOfExtension(props.extension)
     val typeText = when {
-        props.isDirectory -> "پوشه"
-        props.extension.isNullOrBlank() -> "فایل"
-        else -> "فایل ${props.extension.uppercase()}"
+        props.isDirectory -> tr("Folder", "پوشه")
+        props.extension.isNullOrBlank() -> tr("File", "فایل")
+        else -> tr("File ${props.extension.uppercase()}", "فایل ${props.extension.uppercase()}")
     }
+    val bytesSuffix = tr("bytes", "بایت")
+    val locationText = if (props.isRemote) tr("On the server", "روی سرور") else tr("Local storage", "حافظه محلی")
     val allText = buildString {
-        appendLine("نام: ${props.name}")
-        appendLine("مسیر: ${props.path}")
-        appendLine("نوع: $typeText")
-        if (mime != null) appendLine("فرمت: $mime")
-        appendLine("مکان: ${if (props.isRemote) "روی سرور" else "حافظه محلی"}")
-        if (!props.serverLabel.isNullOrBlank()) appendLine("سرور: ${props.serverLabel}")
+        appendLine(tr("Name: ${props.name}", "نام: ${props.name}"))
+        appendLine(tr("Path: ${props.path}", "مسیر: ${props.path}"))
+        appendLine(tr("Type: $typeText", "نوع: $typeText"))
+        if (mime != null) appendLine(tr("Format: $mime", "فرمت: $mime"))
+        appendLine(tr("Location: $locationText", "مکان: $locationText"))
+        if (!props.serverLabel.isNullOrBlank()) appendLine(tr("Server: ${props.serverLabel}", "سرور: ${props.serverLabel}"))
         if (!props.isDirectory) {
-            appendLine("حجم: ${Format.size(props.size)} (${props.size} بایت)")
+            appendLine(tr("Size: ${Format.size(props.size)} (${props.size} $bytesSuffix)", "حجم: ${Format.size(props.size)} (${props.size} بایت)"))
         }
-        props.totalSize?.let { appendLine("حجم کل: ${Format.size(it)}") }
-        if (props.modifiedAt > 0L) appendLine("تاریخ تغییر: ${Format.date(props.modifiedAt)}")
-        if (!props.permissions.isNullOrBlank()) appendLine("دسترسی: ${props.permissions}")
-        if (props.isSymlink) appendLine("نوع: پیوند نمادین (Symlink)")
-        props.publicUrl?.let { appendLine("لینک عمومی: $it") }
+        props.totalSize?.let { appendLine(tr("Total size: ${Format.size(it)}", "حجم کل: ${Format.size(it)}")) }
+        if (props.modifiedAt > 0L) appendLine(tr("Modified: ${Format.date(props.modifiedAt)}", "تاریخ تغییر: ${Format.date(props.modifiedAt)}"))
+        if (!props.permissions.isNullOrBlank()) appendLine(tr("Permissions: ${props.permissions}", "دسترسی: ${props.permissions}"))
+        if (props.isSymlink) appendLine(tr("Type: symbolic link (Symlink)", "نوع: پیوند نمادین (Symlink)"))
+        props.publicUrl?.let { appendLine(tr("Public link: $it", "لینک عمومی: $it")) }
         props.hash?.let { appendLine("SHA-256: $it") }
     }.trim()
     AlertDialog(
@@ -1653,49 +1663,49 @@ private fun PropertiesDialog(
         },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                PropertyRow("نام", props.name)
-                PropertyRow("مسیر", props.path, ltr = true, onCopy = { onCopy(props.path, "مسیر") })
-                PropertyRow("نوع", typeText)
-                if (mime != null) PropertyRow("فرمت فایل", mime, ltr = true)
+                PropertyRow(tr("Name", "نام"), props.name)
+                PropertyRow(tr("Path", "مسیر"), props.path, ltr = true, onCopy = { onCopy(props.path, tr("Path", "مسیر")) })
+                PropertyRow(tr("Type", "نوع"), typeText)
+                if (mime != null) PropertyRow(tr("File format", "فرمت فایل"), mime, ltr = true)
                 PropertyRow(
-                    "مکان",
-                    if (props.isRemote) "روی سرور" else "حافظه محلی"
+                    tr("Location", "مکان"),
+                    locationText
                 )
                 if (!props.serverLabel.isNullOrBlank()) {
-                    PropertyRow("سرور", props.serverLabel)
+                    PropertyRow(tr("Server", "سرور"), props.serverLabel)
                 }
                 if (!props.isDirectory) {
                     PropertyRow(
-                        "حجم",
-                        "${Format.size(props.size)} (${props.size} بایت)",
+                        tr("Size", "حجم"),
+                        tr("${Format.size(props.size)} (${props.size} $bytesSuffix)", "${Format.size(props.size)} (${props.size} بایت)"),
                         ltr = true,
-                        onCopy = { onCopy(Format.size(props.size), "حجم") }
+                        onCopy = { onCopy(Format.size(props.size), tr("Size", "حجم")) }
                     )
                 }
                 props.totalSize?.let { total ->
-                    PropertyRow("حجم کل پوشه", Format.size(total), ltr = true)
+                    PropertyRow(tr("Folder total size", "حجم کل پوشه"), Format.size(total), ltr = true)
                 }
                 if (props.modifiedAt > 0L) {
-                    PropertyRow("تاریخ تغییر", Format.date(props.modifiedAt), ltr = true)
+                    PropertyRow(tr("Modified", "تاریخ تغییر"), Format.date(props.modifiedAt), ltr = true)
                 }
                 if (!props.permissions.isNullOrBlank()) {
                     PropertyRow(
-                        "سطح دسترسی",
+                        tr("Permissions", "سطح دسترسی"),
                         props.permissions,
                         ltr = true,
-                        onCopy = { onCopy(props.permissions, "سطح دسترسی") }
+                        onCopy = { onCopy(props.permissions, tr("Permissions", "سطح دسترسی")) }
                     )
                 }
                 if (props.isSymlink) {
-                    PropertyRow("ویژگی", "پیوند نمادین (Symlink)")
+                    PropertyRow(tr("Attribute", "ویژگی"), tr("Symbolic link (Symlink)", "پیوند نمادین (Symlink)"))
                 }
                 if (props.isRemote) {
                     props.publicUrl?.let { url ->
                         PropertyRow(
-                            "لینک عمومی",
+                            tr("Public link", "لینک عمومی"),
                             url,
                             ltr = true,
-                            onCopy = { onCopy(url, "لینک فایل") }
+                            onCopy = { onCopy(url, tr("File link", "لینک فایل")) }
                         )
                     }
                 }
@@ -1707,14 +1717,14 @@ private fun PropertiesDialog(
                 ) {
                     if (!props.isDirectory) {
                         TextButton(onClick = onHash, enabled = !props.hashing) {
-                            Text(if (props.hashing) "در حال محاسبه هش..." else "محاسبه SHA-256")
+                            Text(if (props.hashing) tr("Calculating hash...", "در حال محاسبه هش...") else tr("Calculate SHA-256", "محاسبه SHA-256"))
                         }
                     }
                     if (props.isDirectory) {
-                        TextButton(onClick = onSize) { Text("محاسبه حجم کل") }
+                        TextButton(onClick = onSize) { Text(tr("Calculate total size", "محاسبه حجم کل")) }
                     }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { onCopy(allText, "مشخصات فایل") }) { Text("کپی مشخصات") }
+                    TextButton(onClick = { onCopy(allText, tr("File details", "مشخصات فایل")) }) { Text(tr("Copy details", "کپی مشخصات")) }
                 }
                 props.hash?.let { hash ->
                     Surface(
@@ -1733,14 +1743,14 @@ private fun PropertiesDialog(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
-                            TextButton(onClick = { onCopy(hash, "هش SHA-256") }) { Text("کپی هش") }
+                            TextButton(onClick = { onCopy(hash, tr("SHA-256 hash", "هش SHA-256")) }) { Text(tr("Copy hash", "کپی هش")) }
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("بستن") }
+            TextButton(onClick = onDismiss) { Text(tr("Close", "بستن")) }
         }
     )
 }
@@ -1772,7 +1782,7 @@ private fun PropertyRow(
             )
             if (onCopy != null) {
                 IconButton(onClick = onCopy, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = "کپی", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = tr("Copy", "کپی"), modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -1804,7 +1814,7 @@ private fun openLocalWithExternal(context: Context, file: File) {
         }
         context.startActivity(intent)
     }.onFailure {
-        android.widget.Toast.makeText(context, "برنامه‌ای برای بازکردن این فایل پیدا نشد", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(context, tr("No app can open this file", "برنامه‌ای برای بازکردن این فایل پیدا نشد"), android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -1816,9 +1826,9 @@ private fun shareLocalFile(context: Context, file: File) {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(Intent.createChooser(intent, "اشتراک فایل"))
+        context.startActivity(Intent.createChooser(intent, tr("Share file", "اشتراک فایل")))
     }.onFailure {
-        android.widget.Toast.makeText(context, "اشتراک‌گذاری ناموفق بود", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(context, tr("Sharing failed", "اشتراک‌گذاری ناموفق بود"), android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -1829,6 +1839,6 @@ private fun shareText(context: Context, text: String) {
             putExtra(Intent.EXTRA_TEXT, text)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(Intent.createChooser(intent, "اشتراک لینک"))
+        context.startActivity(Intent.createChooser(intent, tr("Share link", "اشتراک لینک")))
     }
 }

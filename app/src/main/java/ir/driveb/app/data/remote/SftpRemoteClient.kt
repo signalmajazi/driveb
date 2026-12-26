@@ -1,5 +1,6 @@
 package ir.driveb.app.data.remote
 
+import ir.driveb.app.i18n.tr
 import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.JSch
@@ -38,7 +39,7 @@ class SftpRemoteClient(
     }
 
     private fun requireChannel(): ChannelSftp =
-        channel?.takeIf { it.isConnected } ?: throw IllegalStateException("اتصال به سرور برقرار نیست")
+        channel?.takeIf { it.isConnected } ?: throw IllegalStateException(tr("Not connected to the server", "اتصال به سرور برقرار نیست"))
 
     override suspend fun connect() = locked {
         disconnectInternal()
@@ -254,7 +255,7 @@ class SftpRemoteClient(
         ServerInfo(
             software = version,
             security = "SSH / SFTP",
-            features = listOf("رمزنگاری کامل کانال", "SFTP"),
+            features = listOf(tr("Full channel encryption", "رمزنگاری کامل کانال"), "SFTP"),
             storageTotal = storage?.first,
             storageFree = storage?.second
         )

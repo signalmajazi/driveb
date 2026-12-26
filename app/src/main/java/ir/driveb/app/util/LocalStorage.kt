@@ -1,5 +1,7 @@
 package ir.driveb.app.util
 
+import ir.driveb.app.i18n.trNumber
+import ir.driveb.app.i18n.tr
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
@@ -113,7 +115,7 @@ object Format {
     fun eta(done: Long, total: Long, speed: Long): String {
         if (speed <= 0 || total <= 0 || done >= total) return ""
         val seconds = (total - done) / speed
-        return if (seconds < 60) "${seconds} ثانیه" else "${seconds / 60} دقیقه"
+        return if (seconds < 60) tr("$seconds seconds", "${trNumber(seconds)} ثانیه") else tr("${seconds / 60} minutes", "${trNumber(seconds / 60)} دقیقه")
     }
 }
 

@@ -1,5 +1,6 @@
 package ir.driveb.app.transfer
 
+import ir.driveb.app.i18n.tr
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -164,12 +165,12 @@ class TransferManager(
                 }
                 try {
                     val server = repo.get(snapshot.serverId)
-                        ?: throw IllegalStateException("سرور پیدا نشد")
+                        ?: throw IllegalStateException(tr("Server not found", "سرور پیدا نشد"))
                     val appSettings = runCatching {
                         (context.applicationContext as? App)?.settingsRepository?.current()
                     }.getOrNull()
                     if (appSettings?.wifiOnly == true && !isOnWifi()) {
-                        throw IllegalStateException("انتقال فقط روی Wi-Fi مجاز است؛ اتصال Wi-Fi را روشن کنید یا گزینه «فقط Wi-Fi» را خاموش کنید")
+                        throw IllegalStateException(tr("Transfers are allowed on Wi-Fi only; connect to Wi-Fi or turn off \"Wi-Fi only\"", "انتقال فقط روی Wi-Fi مجاز است؛ اتصال Wi-Fi را روشن کنید یا گزینه «فقط Wi-Fi» را خاموش کنید"))
                     }
                     // Each transfer prefers its own connection so several uploads run in
                     // parallel instead of waiting on the shared browsing connection.
@@ -182,7 +183,7 @@ class TransferManager(
                     val limitBps = limitKbps.toLong() * 1024L
                     val throttleStart = System.currentTimeMillis()
                     val progress: (Long) -> Unit = { done ->
-                        if (selfJob?.isActive == false) throw CancellationException("لغو شد")
+                        if (selfJob?.isActive == false) throw CancellationException(tr("Canceled", "لغو شد"))
                         val now = System.currentTimeMillis()
                         if (now - lastTime >= 300L) {
                             val elapsed = maxOf(1L, now - lastTime)
@@ -243,7 +244,7 @@ class TransferManager(
                             }
                             if (target.exists()) target.delete()
                             if (!part.renameTo(target)) {
-                                throw IllegalStateException("ذخیره فایل روی حافظه ناموفق بود")
+                                throw IllegalStateException(tr("Saving the file to storage failed", "ذخیره فایل روی حافظه ناموفق بود"))
                             }
                             updateTask(id) {
                                 it.copy(
@@ -294,7 +295,7 @@ class TransferManager(
                                 }
                             } else {
                                 val source = File(snapshot.localPath)
-                                if (!source.exists()) throw IllegalStateException("فایل محلی پیدا نشد")
+                                if (!source.exists()) throw IllegalStateException(tr("Local file not found", "فایل محلی پیدا نشد"))
                                 val total = source.length()
                                 FileInputStream(source).use { input ->
                                     client.upload(snapshot.remotePath, input, total, progress)
@@ -325,7 +326,7 @@ class TransferManager(
                     updateTask(id) {
                         it.copy(
                             status = TransferStatus.FAILED,
-                            error = e.message ?: "خطای ناشناخته",
+                            error = e.message ?: tr("Unknown error", "خطای ناشناخته"),
                             speedBps = 0L
                         )
                     }
@@ -410,7 +411,7 @@ class TransferManager(
     private fun buildNotification(list: List<TransferTask>): Notification {
         val active = list.filter { it.status == TransferStatus.RUNNING || it.status == TransferStatus.QUEUED }
         val first = active.firstOrNull()
-        val title = if (active.size > 1) "در حال انتقال ${active.size} فایل" else first?.displayName ?: "انتقال فایل"
+        val title = if (active.size > 1) tr("Transferring ${active.size} files", "در حال انتقال ${active.size} فایل") else first?.displayName ?: tr("File transfer", "انتقال فایل")
         val total = active.sumOf { it.totalBytes }
         val done = active.sumOf { it.bytesDone }
         val contentIntent = PendingIntent.getActivity(
@@ -424,8 +425,8 @@ class TransferManager(
             .setContentTitle(title)
             .setContentText(
                 first?.let {
-                    "${it.serverName} • ${Format.size(it.bytesDone)} از ${Format.size(it.totalBytes)}"
-                } ?: "آماده"
+                    tr("${it.serverName} • ${Format.size(it.bytesDone)} of ${Format.size(it.totalBytes)}", "${it.serverName} • ${Format.size(it.bytesDone)} از ${Format.size(it.totalBytes)}")
+                } ?: tr("Ready", "آماده")
             )
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -453,13 +454,13 @@ class TransferManager(
             )
             val isDownload = task.direction == TransferDirection.DOWNLOAD
             val text = if (task.isLinkUpload) {
-                "آپلود از لینک کامل شد • ${task.displayName}"
+                tr("URL upload finished • ${task.displayName}", "آپلود از لینک کامل شد • ${task.displayName}")
             } else {
                 "${task.displayName} • ${task.serverName}"
             }
             val notification = NotificationCompat.Builder(context, App.CHANNEL_COMPLETED)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(if (isDownload) "دانلود کامل شد" else "آپلود کامل شد")
+                .setContentTitle(if (isDownload) tr("Download complete", "دانلود کامل شد") else tr("Upload complete", "آپلود کامل شد"))
                 .setContentText(text)
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)

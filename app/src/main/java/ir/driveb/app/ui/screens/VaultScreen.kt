@@ -1,5 +1,7 @@
 package ir.driveb.app.ui.screens
 
+import ir.driveb.app.i18n.trNumber
+import ir.driveb.app.i18n.tr
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -100,7 +102,7 @@ fun VaultScreen(onBack: (() -> Unit)? = null) {
                     entries
                 }
                 busy = false
-                message = if (imported > 0) "$imported فایل رمزنگاری و ذخیره شد" else "افزودن فایل ناموفق بود"
+                message = if (imported > 0) tr("$imported file(s) encrypted and saved", "${trNumber(imported)} فایل رمزنگاری و ذخیره شد") else tr("Adding the file failed", "افزودن فایل ناموفق بود")
             }
         }
     }
@@ -111,8 +113,8 @@ fun VaultScreen(onBack: (() -> Unit)? = null) {
             .padding(horizontal = 16.dp)
     ) {
         ScreenHeader(
-            title = "گاوصندوق رمزنگاری‌شده",
-            subtitle = "AES-256-GCM با کلید داخل دستگاه",
+            title = tr("Encrypted vault", "گاوصندوق رمزنگاری‌شده"),
+            subtitle = tr("AES-256-GCM with an on-device key", "AES-256-GCM با کلید داخل دستگاه"),
             onBack = onBack
         )
         Spacer(Modifier.height(8.dp))
@@ -126,7 +128,7 @@ fun VaultScreen(onBack: (() -> Unit)? = null) {
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = { message = null }) { Text("باشه") }
+                    TextButton(onClick = { message = null }) { Text(tr("OK", "باشه")) }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -134,14 +136,17 @@ fun VaultScreen(onBack: (() -> Unit)? = null) {
 
         SectionCard {
             Text(
-                "فایل‌ها در این بخش با کلید امن دستگاه رمزنگاری می‌شوند و فقط از همین برنامه قابل بازگشایی هستند. برای مشاهده یا استفاده از فایل، آن را در حافظه برنامه استخراج کنید.",
+                tr(
+                    "Files here are encrypted with the device's secure key and can only be opened by DriveB. Extract a file to app storage to use or view it.",
+                    "فایل‌ها در این بخش با کلید امن دستگاه رمزنگاری می‌شوند و فقط از همین برنامه قابل بازگشایی هستند. برای مشاهده یا استفاده از فایل، آن را در حافظه برنامه استخراج کنید."
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SoftButton(
-                    text = "افزودن فایل به گاوصندوق",
+                    text = tr("Add file to vault", "افزودن فایل به گاوصندوق"),
                     onClick = { picker.launch(arrayOf("*/*")) },
                     icon = Icons.Rounded.Add,
                     enabled = !busy,
@@ -158,8 +163,8 @@ fun VaultScreen(onBack: (() -> Unit)? = null) {
         if (entries.isEmpty()) {
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 EmptyState(
-                    title = "گاوصندوق خالی است",
-                    subtitle = "با دکمه بالا فایل‌های مهم را رمزنگاری و اینجا نگه دارید.",
+                    title = tr("Vault is empty", "گاوصندوق خالی است"),
+                    subtitle = tr("Use the button above to encrypt and keep important files here.", "با دکمه بالا فایل‌های مهم را رمزنگاری و اینجا نگه دارید."),
                     icon = Icons.Rounded.Lock
                 )
             }
@@ -182,9 +187,9 @@ fun VaultScreen(onBack: (() -> Unit)? = null) {
                                 }
                                 busy = false
                                 message = if (exported != null) {
-                                    "در حافظه برنامه ذخیره شد: ${exported.name}"
+                                    tr("Saved to app storage: ${exported.name}", "در حافظه برنامه ذخیره شد: ${exported.name}")
                                 } else {
-                                    "استخراج فایل ناموفق بود"
+                                    tr("Extracting the file failed", "استخراج فایل ناموفق بود")
                                 }
                             }
                         },
@@ -198,8 +203,8 @@ fun VaultScreen(onBack: (() -> Unit)? = null) {
                                 } catch (e: Exception) {
                                     entries
                                 }
-                                message = if (deleted) "فایل از گاوصندوق حذف شد"
-                                else "حذف فایل ناموفق بود"
+                                message = if (deleted) tr("File removed from the vault", "فایل از گاوصندوق حذف شد")
+                                else tr("Deleting the file failed", "حذف فایل ناموفق بود")
                             }
                         }
                     )
@@ -244,12 +249,12 @@ private fun VaultRow(
                 )
             }
             IconButton(onClick = onExport) {
-                Icon(Icons.Rounded.Download, contentDescription = "استخراج")
+                Icon(Icons.Rounded.Download, contentDescription = tr("Extract", "استخراج"))
             }
             IconButton(onClick = onDelete) {
                 Icon(
                     Icons.Rounded.Delete,
-                    contentDescription = "حذف",
+                    contentDescription = tr("Delete", "حذف"),
                     tint = MaterialTheme.colorScheme.error
                 )
             }

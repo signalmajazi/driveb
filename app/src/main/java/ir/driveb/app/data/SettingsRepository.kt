@@ -41,7 +41,9 @@ data class AppSettings(
     /** Keep the screen on while transfers are running. */
     val keepScreenOn: Boolean = false,
     /** Maximum number of transfers running at the same time (1..8). */
-    val maxParallel: Int = 4
+    val maxParallel: Int = 4,
+    /** UI language: fa | en | system. */
+    val language: String = "fa"
 )
 
 private val Context.dataStore by preferencesDataStore(name = "driveb_settings")
@@ -67,6 +69,7 @@ class SettingsRepository(private val context: Context) {
         val keepScreenOn = booleanPreferencesKey("keep_screen_on")
         val maxParallel = intPreferencesKey("max_parallel")
         val lastPaths = stringPreferencesKey("last_paths")
+        val language = stringPreferencesKey("language")
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -94,7 +97,8 @@ class SettingsRepository(private val context: Context) {
             confirmDelete = prefs[Keys.confirmDelete] ?: true,
             rememberLastPath = prefs[Keys.rememberLastPath] ?: false,
             keepScreenOn = prefs[Keys.keepScreenOn] ?: false,
-            maxParallel = (prefs[Keys.maxParallel] ?: 4).coerceIn(1, 8)
+            maxParallel = (prefs[Keys.maxParallel] ?: 4).coerceIn(1, 8),
+            language = prefs[Keys.language] ?: "fa"
         )
     }
 
@@ -121,6 +125,7 @@ class SettingsRepository(private val context: Context) {
                 prefs[Keys.rememberLastPath] = next.rememberLastPath
                 prefs[Keys.keepScreenOn] = next.keepScreenOn
                 prefs[Keys.maxParallel] = next.maxParallel.coerceIn(1, 8)
+                prefs[Keys.language] = next.language
             }
         } catch (e: IOException) {
             // Storage write errors should keep the previous settings, not crash the UI.

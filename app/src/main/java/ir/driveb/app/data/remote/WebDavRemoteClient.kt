@@ -1,5 +1,6 @@
 package ir.driveb.app.data.remote
 
+import ir.driveb.app.i18n.tr
 import android.util.Base64
 import android.util.Xml
 import ir.driveb.app.model.RemoteFile
@@ -38,7 +39,7 @@ class WebDavRemoteClient(private val config: ServerConfig) : RemoteClient {
     }
 
     private fun requireConnected() {
-        if (!connected) throw IllegalStateException("اتصال به سرور برقرار نیست")
+        if (!connected) throw IllegalStateException(tr("Not connected to the server", "اتصال به سرور برقرار نیست"))
     }
 
     private fun encodePath(path: String): String {
@@ -75,12 +76,12 @@ class WebDavRemoteClient(private val config: ServerConfig) : RemoteClient {
     }
 
     private fun errorMessage(code: Int): String = when (code) {
-        401, 403 -> "نام کاربری یا رمز عبور اشتباه است یا دسترسی رد شد (کد $code)"
-        404 -> "مسیر پیدا نشد (کد 404)"
-        405 -> "این عملیات توسط سرور WebDAV پشتیبانی نمی‌شود (کد 405)"
-        409 -> "پوشه مقصد وجود ندارد (کد 409)"
-        507 -> "فضای سرور کافی نیست (کد 507)"
-        else -> "خطای سرور WebDAV (کد $code)"
+        401, 403 -> tr("Wrong username or password, or access denied (code $code)", "نام کاربری یا رمز عبور اشتباه است یا دسترسی رد شد (کد $code)")
+        404 -> tr("Path not found (code 404)", "مسیر پیدا نشد (کد 404)")
+        405 -> tr("This operation is not supported by the WebDAV server (code 405)", "این عملیات توسط سرور WebDAV پشتیبانی نمی‌شود (کد 405)")
+        409 -> tr("Destination folder does not exist (code 409)", "پوشه مقصد وجود ندارد (کد 409)")
+        507 -> tr("Not enough server space (code 507)", "فضای سرور کافی نیست (کد 507)")
+        else -> tr("WebDAV server error (code $code)", "خطای سرور WebDAV (کد $code)")
     }
 
     private fun sendPropfindBody(conn: HttpURLConnection) {
@@ -92,7 +93,7 @@ class WebDavRemoteClient(private val config: ServerConfig) : RemoteClient {
     override fun isConnected(): Boolean = connected
 
     override suspend fun connect() = locked {
-        if (config.host.isBlank()) throw IllegalStateException("آدرس سرور خالی است")
+        if (config.host.isBlank()) throw IllegalStateException(tr("Server address is empty", "آدرس سرور خالی است"))
         val startPath = config.initialPath.ifBlank { "/" }
         val conn = open("PROPFIND", startPath, depth = "0")
         try {
@@ -263,7 +264,7 @@ class WebDavRemoteClient(private val config: ServerConfig) : RemoteClient {
     }
 
     override suspend fun chmod(path: String, mode: String) {
-        throw UnsupportedOperationException("تغییر دسترسی روی WebDAV پشتیبانی نمی‌شود")
+        throw UnsupportedOperationException(tr("Changing permissions is not supported on WebDAV", "تغییر دسترسی روی WebDAV پشتیبانی نمی‌شود"))
     }
 
     override suspend fun download(
@@ -347,7 +348,7 @@ class WebDavRemoteClient(private val config: ServerConfig) : RemoteClient {
             security = if (scheme == "https") "HTTPS / WebDAV" else "HTTP / WebDAV",
             features = buildList {
                 if (headers?.second != null) add("DAV: ${headers.second}")
-                add(if (scheme == "https") "TLS" else "بدون رمزنگاری")
+                add(if (scheme == "https") "TLS" else tr("Unencrypted", "بدون رمزنگاری"))
             },
             storageTotal = storage?.first,
             storageFree = storage?.second

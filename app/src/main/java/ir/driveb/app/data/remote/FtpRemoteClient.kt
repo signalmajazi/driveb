@@ -1,5 +1,6 @@
 package ir.driveb.app.data.remote
 
+import ir.driveb.app.i18n.tr
 import ir.driveb.app.model.ProtocolType
 import ir.driveb.app.model.RemoteFile
 import ir.driveb.app.model.ServerConfig
@@ -37,7 +38,7 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
     }
 
     private fun requireClient(): FTPClient =
-        client?.takeIf { it.isConnected } ?: throw IllegalStateException("اتصال به سرور برقرار نیست")
+        client?.takeIf { it.isConnected } ?: throw IllegalStateException(tr("Not connected to the server", "اتصال به سرور برقرار نیست"))
 
     override suspend fun connect() = locked {
         disconnectInternal()
@@ -56,13 +57,13 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
         if (!FTPReply.isPositiveCompletion(ftp.replyCode)) {
             val code = ftp.replyCode
             runCatching { ftp.disconnect() }
-            throw IllegalStateException("سرور اتصال را رد کرد (کد $code)")
+            throw IllegalStateException(tr("The server rejected the connection (code $code)", "سرور اتصال را رد کرد (کد $code)"))
         }
         val loggedIn = ftp.login(config.username, config.password)
         if (!loggedIn) {
             val code = ftp.replyCode
             runCatching { ftp.logout(); ftp.disconnect() }
-            throw IllegalStateException("نام کاربری یا رمز عبور اشتباه است (کد $code)")
+            throw IllegalStateException(tr("Wrong username or password (code $code)", "نام کاربری یا رمز عبور اشتباه است (کد $code)"))
         }
         if (isTls()) {
             val ftps = ftp as FTPSClient
@@ -101,7 +102,7 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
         val entries: Array<FTPFile>? = ftp.listFiles(path.ifBlank { "/" }, filter)
         if (entries == null) {
             if (!FTPReply.isPositiveCompletion(ftp.replyCode)) {
-                throw IllegalStateException("خواندن پوشه ناموفق بود (کد ${ftp.replyCode})")
+                throw IllegalStateException(tr("Reading the folder failed (code ${ftp.replyCode})", "خواندن پوشه ناموفق بود (کد ${ftp.replyCode})"))
             }
             return@locked emptyList()
         }
@@ -132,7 +133,7 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
     override suspend fun mkdir(path: String) = locked {
         val ftp = requireClient()
         if (!ftp.makeDirectory(path)) {
-            throw IllegalStateException("ساخت پوشه ناموفق بود (کد ${ftp.replyCode})")
+            throw IllegalStateException(tr("Creating the folder failed (code ${ftp.replyCode})", "ساخت پوشه ناموفق بود (کد ${ftp.replyCode})"))
         }
     }
 
@@ -153,12 +154,12 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
                 }
             }
             if (!ftp.removeDirectory(path)) {
-                throw IllegalStateException("حذف پوشه ناموفق بود: ${RemotePaths.name(path)}")
+                throw IllegalStateException(tr("Deleting the folder failed: ${RemotePaths.name(path)}", "حذف پوشه ناموفق بود: ${RemotePaths.name(path)}"))
             }
         } else {
             if (!ftp.deleteFile(path)) {
                 if (!ftp.removeDirectory(path)) {
-                    throw IllegalStateException("حذف فایل ناموفق بود: ${RemotePaths.name(path)}")
+                    throw IllegalStateException(tr("Deleting the file failed: ${RemotePaths.name(path)}", "حذف فایل ناموفق بود: ${RemotePaths.name(path)}"))
                 }
             }
         }
@@ -167,7 +168,7 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
     override suspend fun rename(oldPath: String, newPath: String) = locked {
         val ftp = requireClient()
         if (!ftp.rename(oldPath, newPath)) {
-            throw IllegalStateException("تغییر نام ناموفق بود (کد ${ftp.replyCode})")
+            throw IllegalStateException(tr("Renaming failed (code ${ftp.replyCode})", "تغییر نام ناموفق بود (کد ${ftp.replyCode})"))
         }
     }
 
@@ -175,7 +176,7 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
         val ftp = requireClient()
         val reply = ftp.sendCommand("SITE CHMOD", "$mode $path")
         if (!FTPReply.isPositiveCompletion(reply)) {
-            throw IllegalStateException("تغییر دسترسی‌ها پشتیبانی نمی‌شود (کد $reply)")
+            throw IllegalStateException(tr("Changing permissions is not supported (code $reply)", "تغییر دسترسی‌ها پشتیبانی نمی‌شود (کد $reply)"))
         }
     }
 
@@ -186,7 +187,7 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
     ): Long = locked {
         val ftp = requireClient()
         val input = ftp.retrieveFileStream(path)
-            ?: throw IllegalStateException("دانلود ناموفق بود (کد ${ftp.replyCode})")
+            ?: throw IllegalStateException(tr("Download failed (code ${ftp.replyCode})", "دانلود ناموفق بود (کد ${ftp.replyCode})"))
         val total = input.use { copyWithProgress(it, out, onProgress) }
         runCatching { ftp.completePendingCommand() }
         total
@@ -210,7 +211,7 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
         if (input == null) {
             ftp.setRestartOffset(0L)
             if (resumed) throw ResumeNotSupportedException()
-            throw IllegalStateException("دانلود ناموفق بود (کد ${ftp.replyCode})")
+            throw IllegalStateException(tr("Download failed (code ${ftp.replyCode})", "دانلود ناموفق بود (کد ${ftp.replyCode})"))
         }
         val total = input.use { copyWithProgress(it, out, onProgress) }
         runCatching { ftp.completePendingCommand() }
@@ -227,12 +228,12 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
         val ftp = requireClient()
         ensureParentDirs(ftp, RemotePaths.parent(path))
         val output = ftp.storeFileStream(path)
-            ?: throw IllegalStateException("آپلود ناموفق بود (کد ${ftp.replyCode})")
+            ?: throw IllegalStateException(tr("Upload failed (code ${ftp.replyCode})", "آپلود ناموفق بود (کد ${ftp.replyCode})"))
         // Buffer in large chunks so fewer small writes hit the socket.
         BufferedOutputStream(output, COPY_BUFFER_SIZE).use { copyWithProgress(input, it, onProgress) }
         val done = runCatching { ftp.completePendingCommand() }.getOrDefault(false)
         if (!done) {
-            throw IllegalStateException("آپلود کامل نشد (کد ${ftp.replyCode})")
+            throw IllegalStateException(tr("Upload did not complete (code ${ftp.replyCode})", "آپلود کامل نشد (کد ${ftp.replyCode})"))
         }
     }
 
@@ -277,7 +278,7 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
             operatingSystem = syst,
             security = if (isTls()) {
                 if (config.implicitTls) "FTPS (Implicit TLS)" else "FTPS (TLS)"
-            } else "FTP (بدون رمزنگاری)",
+            } else tr("FTP (unencrypted)", "FTP (بدون رمزنگاری)"),
             features = features.take(6),
             storageTotal = storage?.first,
             storageFree = storage?.second
@@ -333,7 +334,7 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
     override suspend fun readText(path: String, maxBytes: Int): String = locked {
         val ftp = requireClient()
         val input = ftp.retrieveFileStream(path)
-            ?: throw IllegalStateException("خواندن فایل ناموفق بود (کد ${ftp.replyCode})")
+            ?: throw IllegalStateException(tr("Reading the file failed (code ${ftp.replyCode})", "خواندن فایل ناموفق بود (کد ${ftp.replyCode})"))
         val buffer = ByteArrayOutputStream()
         input.use { stream ->
             val chunk = ByteArray(16 * 1024)
@@ -355,10 +356,10 @@ class FtpRemoteClient(private val config: ServerConfig) : RemoteClient {
         ensureParentDirs(ftp, RemotePaths.parent(path))
         val bytes = text.toByteArray(Charsets.UTF_8)
         val output = ftp.storeFileStream(path)
-            ?: throw IllegalStateException("ذخیره فایل ناموفق بود (کد ${ftp.replyCode})")
+            ?: throw IllegalStateException(tr("Saving the file failed (code ${ftp.replyCode})", "ذخیره فایل ناموفق بود (کد ${ftp.replyCode})"))
         output.use { it.write(bytes) }
         val done = runCatching { ftp.completePendingCommand() }.getOrDefault(false)
-        if (!done) throw IllegalStateException("ذخیره فایل کامل نشد")
+        if (!done) throw IllegalStateException(tr("Saving the file did not complete", "ذخیره فایل کامل نشد"))
     }
 
     companion object {

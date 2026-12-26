@@ -1,5 +1,7 @@
 package ir.driveb.app.ui.screens
 
+import ir.driveb.app.i18n.trNumber
+import ir.driveb.app.i18n.tr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,10 +72,10 @@ fun TransfersScreen(transferManager: TransferManager) {
                 TintedIconBox(icon = Icons.Rounded.SwapVert, size = 48, iconSize = 26)
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("انتقال‌ها", style = MaterialTheme.typography.titleLarge)
+                    Text(tr("Transfers", "انتقال‌ها"), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        if (active.isEmpty()) "هیچ انتقالی در حال انجام نیست"
-                        else "${active.size} انتقال در حال انجام",
+                        if (active.isEmpty()) tr("No transfers in progress", "هیچ انتقالی در حال انجام نیست")
+                        else tr("${active.size} active", "${trNumber(active.size)} انتقال در حال انجام"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -85,8 +87,8 @@ fun TransfersScreen(transferManager: TransferManager) {
             item(key = "empty") {
                 SectionCard {
                     EmptyState(
-                        title = "لیست انتقال‌ها خالی است",
-                        subtitle = "فایل‌های دانلود یا آپلود شده اینجا با پیشرفت، سرعت و امکان لغو یا تلاش مجدد نمایش داده می‌شوند.",
+                        title = tr("No transfers yet", "لیست انتقال‌ها خالی است"),
+                        subtitle = tr("Uploaded and downloaded files appear here with progress, speed, cancel and retry controls.", "فایل‌های دانلود یا آپلود شده اینجا با پیشرفت، سرعت و امکان لغو یا تلاش مجدد نمایش داده می‌شوند."),
                         icon = Icons.Rounded.SwapVert
                     )
                 }
@@ -95,7 +97,7 @@ fun TransfersScreen(transferManager: TransferManager) {
 
         if (active.isNotEmpty()) {
             item(key = "active_title") {
-                SectionTitle("در حال انتقال")
+                SectionTitle(tr("In progress", "در حال انتقال"))
             }
             items(active, key = { "a_${it.id}" }) { task ->
                 TransferCard(
@@ -112,9 +114,9 @@ fun TransfersScreen(transferManager: TransferManager) {
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SectionTitle("تاریخچه", modifier = Modifier.weight(1f))
+                    SectionTitle(tr("History", "تاریخچه"), modifier = Modifier.weight(1f))
                     SoftButton(
-                        text = "پاک کردن",
+                        text = tr("Clear", "پاک کردن"),
                         onClick = { transferManager.clearFinished() },
                         height = 36
                     )
@@ -160,7 +162,7 @@ private fun TransferCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${if (isDownload) "دانلود" else "آپلود"} • ${task.serverName}",
+                    text = "${if (isDownload) tr("Download", "دانلود") else tr("Upload", "آپلود")} • ${task.serverName}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -172,20 +174,20 @@ private fun TransferCard(
                     IconButton(onClick = onCancel) {
                         Icon(
                             Icons.Rounded.Close,
-                            contentDescription = "لغو",
+                            contentDescription = tr("Cancel", "لغو"),
                             tint = MaterialTheme.colorScheme.error
                         )
                     }
                 }
                 TransferStatus.FAILED, TransferStatus.CANCELED -> {
                     IconButton(onClick = onRetry) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "تلاش مجدد", tint = accent)
+                        Icon(Icons.Rounded.Refresh, contentDescription = tr("Retry", "تلاش مجدد"), tint = accent)
                     }
                 }
                 TransferStatus.DONE -> {
                     Icon(
                         Icons.Rounded.CheckCircle,
-                        contentDescription = "انجام شد",
+                        contentDescription = tr("Done", "انجام شد"),
                         tint = Color(0xFF0E9F6E),
                         modifier = Modifier.padding(8.dp)
                     )
@@ -209,12 +211,12 @@ private fun TransferCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "${Format.size(task.bytesDone)} از ${Format.size(task.totalBytes)}",
+                        text = tr("${Format.size(task.bytesDone)} of ${Format.size(task.totalBytes)}", "${Format.size(task.bytesDone)} از ${Format.size(task.totalBytes)}"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = if (task.speedBps > 0) "${Format.speed(task.speedBps)}/ث" else "در حال اتصال...",
+                        text = if (task.speedBps > 0) tr("${Format.speed(task.speedBps)}/s", "${Format.speed(task.speedBps)}/ث") else tr("Connecting...", "در حال اتصال..."),
                         style = MaterialTheme.typography.labelSmall,
                         color = accent,
                         fontWeight = FontWeight.SemiBold
@@ -231,14 +233,14 @@ private fun TransferCard(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "در صف انتظار...",
+                    tr("Queued...", "در صف انتظار..."),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             TransferStatus.DONE -> {
                 Text(
-                    "انجام شد • ${Format.size(task.bytesDone)}",
+                    tr("Done • ${Format.size(task.bytesDone)}", "انجام شد • ${Format.size(task.bytesDone)}"),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF0E9F6E),
                     fontWeight = FontWeight.SemiBold
@@ -254,7 +256,7 @@ private fun TransferCard(
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = task.error ?: "خطا در انتقال",
+                        text = task.error ?: tr("Transfer error", "خطا در انتقال"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
                         maxLines = 2,
@@ -264,7 +266,7 @@ private fun TransferCard(
             }
             TransferStatus.CANCELED -> {
                 Text(
-                    "لغو شد",
+                    tr("Canceled", "لغو شد"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

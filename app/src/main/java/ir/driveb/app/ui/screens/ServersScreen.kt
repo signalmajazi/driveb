@@ -91,6 +91,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.driveb.app.R
+import ir.driveb.app.i18n.tr
+import ir.driveb.app.i18n.trNumber
 import ir.driveb.app.data.remote.ConnectionManager
 import ir.driveb.app.data.remote.ConnectionStats
 import ir.driveb.app.model.ProtocolType
@@ -150,7 +152,7 @@ fun ServersScreen(
     }
     val grouped = remember(filtered) {
         // Put favourites' groups first, keep insertion order otherwise.
-        filtered.groupBy { it.groupName.ifBlank { "بدون گروه" } }
+        filtered.groupBy { it.groupName.ifBlank { "" } }
     }
     val favorites = remember(servers, query) {
         if (query.isNotBlank()) emptyList() else servers.filter { it.favorite }
@@ -199,15 +201,6 @@ fun ServersScreen(
             }
         }
 
-        item(key = "quick") {
-            QuickConnectCard(
-                externalBusy = quickState.testing,
-                externalState = quickState.takeIf { it.result != null && !it.testing && !it.ok },
-                onConnect = { config, onSuccess -> viewModel.quickConnect(config, onSuccess) },
-                onConnected = onOpenServer
-            )
-        }
-
         if (servers.isEmpty()) {
             item(key = "empty") {
                 EmptyServersCard(onAddServer = onAddServer)
@@ -217,7 +210,7 @@ fun ServersScreen(
                 val isCollapsed = groupName in collapsedGroups
                 item(key = "group_$groupName") {
                     GroupHeader(
-                        name = groupName,
+                        name = groupName.ifBlank { tr("Ungrouped", "بدون گروه") },
                         count = groupServers.size,
                         collapsed = isCollapsed,
                         onToggle = {
@@ -243,6 +236,16 @@ fun ServersScreen(
                 }
             }
         }
+
+        // Quick connect stays collapsed at the bottom so the home screen stays uncluttered.
+        item(key = "quick") {
+            QuickConnectCard(
+                externalBusy = quickState.testing,
+                externalState = quickState.takeIf { it.result != null && !it.testing && !it.ok },
+                onConnect = { config, onSuccess -> viewModel.quickConnect(config, onSuccess) },
+                onConnected = onOpenServer
+            )
+        }
     }
     }
 
@@ -250,18 +253,18 @@ fun ServersScreen(
     if (target != null) {
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("حذف سرور") },
-            text = { Text("سرور «${target.name.ifBlank { target.host }}» حذف شود؟") },
+            title = { Text(tr("Delete server", "حذف سرور")) },
+            text = { Text(tr("Delete server \"${target.name.ifBlank { target.host }}\"?", "سرور «${target.name.ifBlank { target.host }}» حذف شود؟")) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.delete(target)
                     deleteTarget = null
                 }) {
-                    Text("حذف", color = MaterialTheme.colorScheme.error)
+                    Text(tr("Delete", "حذف"), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("انصراف") }
+                TextButton(onClick = { deleteTarget = null }) { Text(tr("Cancel", "انصراف")) }
             }
         )
     }
@@ -295,7 +298,7 @@ private fun HomeHeader(onAddServer: () -> Unit) {
         Column(modifier = Modifier.weight(1f)) {
             Text("DriveB", style = MaterialTheme.typography.titleLarge)
             Text(
-                "مدیریت فایل سرورها",
+                tr("Your servers, one tap away", "مدیریت فایل سرورها"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -315,7 +318,7 @@ private fun HomeHeader(onAddServer: () -> Unit) {
             ) {
                 Icon(
                     Icons.Rounded.Add,
-                    contentDescription = "افزودن سرور",
+                    contentDescription = tr("Add server", "افزودن سرور"),
                     tint = Color.White,
                     modifier = Modifier.size(24.dp)
                 )
@@ -348,7 +351,7 @@ private fun SearchBar(query: String, onQueryChange: (String) -> Unit) {
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) {
                     Text(
-                        "جستجوی سرور، آدرس یا گروه...",
+                        tr("Search servers, hosts or groups...", "جستجوی سرور، آدرس یا گروه..."),
                         fontSize = 13.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         maxLines = 1
@@ -371,7 +374,7 @@ private fun SearchBar(query: String, onQueryChange: (String) -> Unit) {
                 Spacer(Modifier.width(6.dp))
                 Icon(
                     Icons.Rounded.Clear,
-                    contentDescription = "پاک کردن جستجو",
+                    contentDescription = tr("Clear search", "پاک کردن جستجو"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(20.dp)
@@ -390,22 +393,22 @@ private fun SummaryRow(serversCount: Int, connectedCount: Int, transfersCount: I
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         SummaryTile(
-            label = "سرورها",
-            value = serversCount.toString(),
+            label = tr("Servers", "سرورها"),
+            value = trNumber(serversCount),
             icon = Icons.Rounded.Cloud,
             accent = Color(0xFF2563EB),
             modifier = Modifier.weight(1f)
         )
         SummaryTile(
-            label = "متصل",
-            value = connectedCount.toString(),
+            label = tr("Connected", "متصل"),
+            value = trNumber(connectedCount),
             icon = Icons.Rounded.Shield,
             accent = Color(0xFF0E9F6E),
             modifier = Modifier.weight(1f)
         )
         SummaryTile(
-            label = "انتقال فعال",
-            value = transfersCount.toString(),
+            label = tr("Active transfers", "انتقال فعال"),
+            value = trNumber(transfersCount),
             icon = Icons.Rounded.SwapVert,
             accent = Teal,
             modifier = Modifier.weight(1f)
@@ -486,20 +489,20 @@ private fun ConnectedServerCard(
 
     SectionCard(padding = 16) {
         SectionTitle(
-            title = "سرور متصل",
+            title = tr("Connected server", "سرور متصل"),
             trailing = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    LiveStatusPill("آنلاین")
+                    LiveStatusPill(tr("Online", "آنلاین"))
                     IconButton(
                         onClick = { expanded = !expanded },
                         modifier = Modifier.size(30.dp)
                     ) {
                         Icon(
                             imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = if (expanded) "بستن جزئیات سرور متصل" else "نمایش جزئیات سرور متصل",
+                            contentDescription = if (expanded) tr("Hide server details", "بستن جزئیات سرور متصل") else tr("Show server details", "نمایش جزئیات سرور متصل"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
@@ -512,7 +515,7 @@ private fun ConnectedServerCard(
                         ) {
                             Icon(
                                 Icons.Rounded.Refresh,
-                                contentDescription = "به‌روزرسانی آمار",
+                                contentDescription = tr("Refresh stats", "به‌روزرسانی آمار"),
                                 tint = Teal,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -577,14 +580,14 @@ private fun ConnectedServerCard(
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetricTile(
-                label = "مدت اتصال",
+                label = tr("Uptime", "مدت اتصال"),
                 value = duration,
                 icon = Icons.Rounded.Schedule,
                 modifier = Modifier.weight(1f),
                 accent = accent
             )
             MetricTile(
-                label = "پینگ",
+                label = tr("Ping", "پینگ"),
                 value = ping,
                 icon = Icons.Rounded.Speed,
                 modifier = Modifier.weight(1f),
@@ -594,14 +597,14 @@ private fun ConnectedServerCard(
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetricTile(
-                label = "مسیر جاری",
+                label = tr("Current path", "مسیر جاری"),
                 value = path,
                 icon = Icons.Rounded.FolderOpen,
                 modifier = Modifier.weight(1.25f),
                 accent = accent
             )
             MetricTile(
-                label = "نوع اتصال",
+                label = tr("Connection", "نوع اتصال"),
                 value = security,
                 icon = Icons.Rounded.Shield,
                 modifier = Modifier.weight(1f),
@@ -611,15 +614,15 @@ private fun ConnectedServerCard(
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetricTile(
-                label = "سرعت انتقال",
-                value = if (speed > 0L) Format.speed(speed) else "بدون انتقال",
+                label = tr("Transfer speed", "سرعت انتقال"),
+                value = if (speed > 0L) Format.speed(speed) else tr("Idle", "بدون انتقال"),
                 icon = Icons.Rounded.Bolt,
                 modifier = Modifier.weight(1f),
                 accent = accent
             )
             MetricTile(
-                label = "انتقال فعال",
-                value = activeCount.toString(),
+                label = tr("Active transfers", "انتقال فعال"),
+                value = trNumber(activeCount),
                 icon = Icons.Rounded.SwapVert,
                 modifier = Modifier.weight(1f),
                 accent = accent
@@ -632,22 +635,22 @@ private fun ConnectedServerCard(
             Spacer(Modifier.height(10.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
             Spacer(Modifier.height(6.dp))
-            if (!software.isNullOrBlank()) InfoRow("نرم‌افزار سرور", software)
-            if (!operatingSystem.isNullOrBlank()) InfoRow("سیستم سرور", operatingSystem)
+            if (!software.isNullOrBlank()) InfoRow(tr("Server software", "نرم‌افزار سرور"), software)
+            if (!operatingSystem.isNullOrBlank()) InfoRow(tr("Server OS", "سیستم سرور"), operatingSystem)
             if (info.features.isNotEmpty()) FeatureChips(info.features)
         }
 
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GradientButton(
-                text = "مدیریت فایل‌ها",
+                text = tr("Manage files", "مدیریت فایل‌ها"),
                 onClick = onOpen,
                 modifier = Modifier.weight(1.3f),
                 icon = Icons.Rounded.FolderOpen,
                 height = 44
             )
             SoftButton(
-                text = "قطع اتصال",
+                text = tr("Disconnect", "قطع اتصال"),
                 onClick = onDisconnect,
                 modifier = Modifier.weight(1f),
                 icon = Icons.Rounded.LinkOff,
@@ -660,7 +663,7 @@ private fun ConnectedServerCard(
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "برای مشاهده آمار، جزئیات و دکمه‌های مدیریت، کارت را باز کنید",
+                    text = tr("Tap to see live stats and actions", "برای مشاهده آمار، جزئیات و دکمه‌های مدیریت، کارت را باز کنید"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
@@ -685,13 +688,13 @@ private fun StorageBar(total: Long, free: Long, accent: Color) {
             )
             Spacer(Modifier.width(5.dp))
             Text(
-                "فضای ذخیره‌سازی سرور",
+                tr("Server storage", "فضای ذخیره‌سازی سرور"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = "${Format.size(used)} از ${Format.size(total)}",
+                text = tr("${Format.size(used)} of ${Format.size(total)}", "${Format.size(used)} از ${Format.size(total)}"),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -715,7 +718,10 @@ private fun StorageBar(total: Long, free: Long, accent: Color) {
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "${Format.size(free)} آزاد • ${(fraction * 100).toInt()}٪ استفاده شده",
+            text = tr(
+                "${Format.size(free)} free • ${(fraction * 100).toInt()}% used",
+                "${Format.size(free)} آزاد • ${trNumber((fraction * 100).toInt())}٪ استفاده شده"
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -725,7 +731,7 @@ private fun StorageBar(total: Long, free: Long, accent: Color) {
 @Composable
 private fun FavoritesRow(servers: List<ServerConfig>, onOpenServer: (Long) -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        SectionTitle(title = "دسترسی سریع مورد علاقه‌ها")
+        SectionTitle(title = tr("Favorites", "دسترسی سریع مورد علاقه‌ها"))
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier
@@ -882,7 +888,7 @@ private fun QuickConnectCard(
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "اتصال سریع",
+                        tr("Quick connect", "اتصال سریع"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -894,7 +900,7 @@ private fun QuickConnectCard(
                 }
                 Icon(
                     if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = if (expanded) "بستن اتصال سریع" else "باز کردن اتصال سریع",
+                    contentDescription = if (expanded) tr("Collapse quick connect", "بستن اتصال سریع") else tr("Open quick connect", "باز کردن اتصال سریع"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp)
                 )
@@ -914,13 +920,13 @@ private fun QuickConnectCard(
                         AppTextField(
                             value = host,
                             onValueChange = { host = it },
-                            label = "آدرس سرور (Host)",
+                            label = tr("Server address (Host)", "آدرس سرور (Host)"),
                             modifier = Modifier.weight(1.6f)
                         )
                         AppTextField(
                             value = port,
                             onValueChange = { value -> port = value.filter { it.isDigit() }.take(5) },
-                            label = "پورت",
+                            label = tr("Port", "پورت"),
                             modifier = Modifier.weight(0.7f),
                             keyboardType = KeyboardType.Number
                         )
@@ -947,13 +953,13 @@ private fun QuickConnectCard(
                         AppTextField(
                             value = username,
                             onValueChange = { username = it },
-                            label = "نام کاربری",
+                            label = tr("Username", "نام کاربری"),
                             modifier = Modifier.weight(1f)
                         )
                         AppTextField(
                             value = password,
                             onValueChange = { password = it },
-                            label = "رمز عبور",
+                            label = tr("Password", "رمز عبور"),
                             modifier = Modifier.weight(1f),
                             isPassword = true,
                             passwordVisible = passwordVisible,
@@ -961,7 +967,7 @@ private fun QuickConnectCard(
                                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                     Icon(
                                         if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = "نمایش رمز",
+                                        contentDescription = tr("Show password", "نمایش رمز"),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -971,7 +977,7 @@ private fun QuickConnectCard(
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GradientButton(
-                            text = "اتصال",
+                            text = tr("Connect", "اتصال"),
                             onClick = {
                                 testState = null
                                 onConnect(buildConfig(), onConnected)
@@ -982,17 +988,17 @@ private fun QuickConnectCard(
                             height = 44
                         )
                         SoftButton(
-                            text = "تست اتصال",
+                            text = tr("Test", "تست اتصال"),
                             onClick = {
                                 if (host.isBlank()) return@SoftButton
                                 testState = TestState(testing = true)
                                 scope.launch {
                                     val result = ConnectionManager.test(buildConfig())
                                     testState = if (result.isSuccess) {
-                                        TestState(result = result.getOrNull() ?: "اتصال موفق بود ✓", ok = true)
+                                        TestState(result = result.getOrNull() ?: tr("Connection successful ✓", "اتصال موفق بود ✓"), ok = true)
                                     } else {
                                         TestState(
-                                            result = result.exceptionOrNull()?.message ?: "اتصال ناموفق بود",
+                                            result = result.exceptionOrNull()?.message ?: tr("Connection failed", "اتصال ناموفق بود"),
                                             ok = false
                                         )
                                     }
@@ -1008,7 +1014,7 @@ private fun QuickConnectCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("در حال تست اتصال...", style = MaterialTheme.typography.bodySmall)
+                            Text(tr("Testing connection...", "در حال تست اتصال..."), style = MaterialTheme.typography.bodySmall)
                         }
                     } else if (activeTest != null) {
                         Spacer(Modifier.height(8.dp))
@@ -1076,7 +1082,7 @@ private fun GroupHeader(name: String, count: Int, collapsed: Boolean, onToggle: 
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f))
         ) {
             Text(
-                text = "$count سرور",
+                text = if (count == 1) tr("1 server", "۱ سرور") else tr("$count servers", "${trNumber(count)} سرور"),
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1086,7 +1092,7 @@ private fun GroupHeader(name: String, count: Int, collapsed: Boolean, onToggle: 
         Spacer(Modifier.width(6.dp))
         Icon(
             imageVector = if (collapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
-            contentDescription = if (collapsed) "باز کردن گروه" else "بستن گروه",
+            contentDescription = if (collapsed) tr("Expand group", "باز کردن گروه") else tr("Collapse group", "بستن گروه"),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )
@@ -1108,10 +1114,13 @@ private fun EmptyServersCard(onAddServer: () -> Unit) {
                 modifier = Modifier.height(150.dp)
             )
             Spacer(Modifier.height(8.dp))
-            Text("هنوز سروری اضافه نشده", style = MaterialTheme.typography.titleMedium)
+            Text(tr("No servers yet", "هنوز سروری اضافه نشده"), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text(
-                "از «اتصال سریع» بالا یا دکمه + گوشه صفحه، اولین سرور FTP / FTPS / SFTP / WebDAV خود را اضافه کنید.",
+                tr(
+                    "Tap the + button or use Quick connect below to add your first FTP / FTPS / SFTP / WebDAV server.",
+                    "از دکمه + گوشه صفحه یا «اتصال سریع» پایین، اولین سرور FTP / FTPS / SFTP / WebDAV خود را اضافه کنید."
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -1119,7 +1128,7 @@ private fun EmptyServersCard(onAddServer: () -> Unit) {
             )
             Spacer(Modifier.height(14.dp))
             GradientButton(
-                text = "افزودن سرور",
+                text = tr("Add server", "افزودن سرور"),
                 onClick = onAddServer,
                 modifier = Modifier.width(170.dp),
                 icon = Icons.Rounded.Add,
@@ -1169,7 +1178,7 @@ private fun ServerCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (connected) LiveStatusPill("متصل")
+                    if (connected) LiveStatusPill(tr("Connected", "متصل"))
                 }
                 Text(
                     text = "${server.host}:${server.port}",
@@ -1199,7 +1208,7 @@ private fun ServerCard(
                 IconButton(onClick = onToggleFavorite, modifier = Modifier.size(30.dp)) {
                     Icon(
                         imageVector = if (server.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        contentDescription = "علاقه‌مندی",
+                        contentDescription = tr("Favorite", "علاقه‌مندی"),
                         tint = if (server.favorite) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
@@ -1208,14 +1217,14 @@ private fun ServerCard(
                     IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(30.dp)) {
                         Icon(
                             Icons.Rounded.MoreVert,
-                            contentDescription = "گزینه‌ها",
+                            contentDescription = tr("Options", "گزینه‌ها"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("ویرایش سرور") },
+                            text = { Text(tr("Edit server", "ویرایش سرور")) },
                             leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                             onClick = {
                                 menuOpen = false
@@ -1223,7 +1232,7 @@ private fun ServerCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("قطع اتصال") },
+                            text = { Text(tr("Disconnect", "قطع اتصال")) },
                             leadingIcon = { Icon(Icons.Rounded.LinkOff, contentDescription = null) },
                             onClick = {
                                 menuOpen = false
@@ -1231,7 +1240,7 @@ private fun ServerCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("حذف", color = MaterialTheme.colorScheme.error) },
+                            text = { Text(tr("Delete", "حذف"), color = MaterialTheme.colorScheme.error) },
                             leadingIcon = {
                                 Icon(
                                     Icons.Rounded.Delete,
@@ -1254,7 +1263,7 @@ private fun ServerCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             GradientButton(
-                text = "مدیریت فایل‌ها",
+                text = tr("Manage files", "مدیریت فایل‌ها"),
                 onClick = onOpen,
                 modifier = Modifier.weight(1f),
                 icon = Icons.Rounded.FolderOpen,
@@ -1262,7 +1271,7 @@ private fun ServerCard(
             )
             SoftIconButton(
                 icon = Icons.Rounded.Bolt,
-                contentDescription = "تست اتصال",
+                contentDescription = tr("Test connection", "تست اتصال"),
                 onClick = onTest,
                 loading = test?.testing == true,
                 background = MaterialTheme.colorScheme.surfaceVariant,
@@ -1270,7 +1279,7 @@ private fun ServerCard(
             )
             SoftIconButton(
                 icon = Icons.Rounded.Edit,
-                contentDescription = "ویرایش سرور",
+                contentDescription = tr("Edit server", "ویرایش سرور"),
                 onClick = onEdit,
                 background = MaterialTheme.colorScheme.surfaceVariant,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1282,7 +1291,7 @@ private fun ServerCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text("در حال تست اتصال...", style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Testing connection...", "در حال تست اتصال..."), style = MaterialTheme.typography.bodySmall)
                 }
             } else {
                 Text(
@@ -1325,8 +1334,8 @@ private fun formatDuration(millis: Long): String {
     val minutes = (total % 3600) / 60
     val seconds = total % 60
     return when {
-        hours > 0 -> "${hours}س ${minutes}د"
-        minutes > 0 -> "${minutes}د ${seconds}ث"
-        else -> "${seconds}ث"
+        hours > 0 -> tr("${hours}h ${minutes}m", "${trNumber(hours)}س ${trNumber(minutes)}د")
+        minutes > 0 -> tr("${minutes}m ${seconds}s", "${trNumber(minutes)}د ${trNumber(seconds)}ث")
+        else -> tr("${seconds}s", "${trNumber(seconds)}ث")
     }
 }

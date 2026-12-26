@@ -1,5 +1,6 @@
 package ir.driveb.app.ui.screens
 
+import ir.driveb.app.i18n.tr
 import android.media.MediaPlayer
 import android.widget.MediaController
 import android.widget.VideoView
@@ -55,7 +56,7 @@ fun MediaPlayerDialog(preview: PreviewData.Media, onDismiss: () -> Unit) {
                             .padding(start = 4.dp)
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "بستن")
+                        Icon(Icons.Rounded.Close, contentDescription = tr("Close", "بستن"))
                     }
                 }
                 if (preview.isVideo) {
@@ -72,7 +73,7 @@ fun MediaPlayerDialog(preview: PreviewData.Media, onDismiss: () -> Unit) {
                             }
                             setOnCompletionListener { isPlaying = false }
                             setOnErrorListener { _, _, _ ->
-                                error = "پخش ویدیو ناموفق بود"
+                                error = tr("Video playback failed", "پخش ویدیو ناموفق بود")
                                 true
                             }
                         }
@@ -98,7 +99,7 @@ fun MediaPlayerDialog(preview: PreviewData.Media, onDismiss: () -> Unit) {
                             isPlaying = true
                             mp.setOnCompletionListener { isPlaying = false }
                         } catch (e: Exception) {
-                            error = "پخش صوت ناموفق بود"
+                            error = tr("Audio playback failed", "پخش صوت ناموفق بود")
                             runCatching { mp.release() }
                         }
                         player = mp
@@ -131,12 +132,12 @@ fun MediaPlayerDialog(preview: PreviewData.Media, onDismiss: () -> Unit) {
                                     isPlaying = true
                                 }
                             } catch (e: Exception) {
-                                error = "کنترل پخش ناموفق بود"
+                                error = tr("Playback control failed", "کنترل پخش ناموفق بود")
                             }
                         }) {
                             Icon(
                                 if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (isPlaying) "توقف" else "پخش",
+                                contentDescription = if (isPlaying) tr("Pause", "توقف") else tr("Play", "پخش"),
                                 modifier = Modifier.size(42.dp)
                             )
                         }

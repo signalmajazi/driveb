@@ -1,5 +1,6 @@
 package ir.driveb.app.ui.screens
 
+import ir.driveb.app.i18n.tr
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -53,7 +54,7 @@ class ServersViewModel(app: Application) : AndroidViewModel(app) {
             val state = if (result.isSuccess) {
                 TestState(result = result.getOrNull(), ok = true)
             } else {
-                TestState(result = result.exceptionOrNull()?.message ?: "خطای ناشناخته", ok = false)
+                TestState(result = result.exceptionOrNull()?.message ?: tr("Unknown error", "خطای ناشناخته"), ok = false)
             }
             _tests.update { it + (server.id to state) }
             if (state.ok) {
@@ -84,16 +85,16 @@ class ServersViewModel(app: Application) : AndroidViewModel(app) {
                     repo.save(saved)
                 } catch (e: Exception) {
                     _quickConnect.value = TestState(
-                        result = "ذخیره سرور ناموفق بود",
+                        result = tr("Saving the server failed", "ذخیره سرور ناموفق بود"),
                         ok = false
                     )
                     return@launch
                 }
-                _quickConnect.value = TestState(result = "اتصال موفق بود ✓", ok = true)
+                _quickConnect.value = TestState(result = tr("Connection successful ✓", "اتصال موفق بود ✓"), ok = true)
                 onSuccess(id)
             } else {
                 _quickConnect.value = TestState(
-                    result = result.exceptionOrNull()?.message ?: "اتصال ناموفق بود",
+                    result = result.exceptionOrNull()?.message ?: tr("Connection failed", "اتصال ناموفق بود"),
                     ok = false
                 )
             }

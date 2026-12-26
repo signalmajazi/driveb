@@ -1,5 +1,6 @@
 package ir.driveb.app.ui.screens
 
+import ir.driveb.app.i18n.tr
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -112,8 +113,8 @@ fun ServerEditScreen(
             .padding(horizontal = 16.dp)
     ) {
         ScreenHeader(
-            title = if (serverId == null || serverId == 0L) "افزودن سرور" else "ویرایش سرور",
-            subtitle = "اطلاعات اتصال FTP / FTPS / SFTP / WebDAV",
+            title = if (serverId == null || serverId == 0L) tr("Add server", "افزودن سرور") else tr("Edit server", "ویرایش سرور"),
+            subtitle = tr("FTP / FTPS / SFTP / WebDAV connection details", "اطلاعات اتصال FTP / FTPS / SFTP / WebDAV"),
             onBack = onDone
         )
         Spacer(Modifier.height(8.dp))
@@ -124,12 +125,12 @@ fun ServerEditScreen(
         ) {
             item(key = "connection") {
                 SectionCard {
-                    SectionTitle("اطلاعات اتصال")
+                    SectionTitle(tr("Connection details", "اطلاعات اتصال"))
                     Spacer(Modifier.height(12.dp))
                     AppTextField(
                         value = current.name,
                         onValueChange = { value -> update { it.copy(name = value) } },
-                        label = "نام نمایشی سرور",
+                        label = tr("Server display name", "نام نمایشی سرور"),
                         leadingIcon = Icons.Rounded.Dns
                     )
                     Spacer(Modifier.height(10.dp))
@@ -137,7 +138,7 @@ fun ServerEditScreen(
                         AppTextField(
                             value = current.host,
                             onValueChange = { value -> update { it.copy(host = value.trim()) } },
-                            label = "آدرس سرور (Host / IP)",
+                            label = tr("Server address (Host / IP)", "آدرس سرور (Host / IP)"),
                             modifier = Modifier.weight(1.6f)
                         )
                         AppTextField(
@@ -146,7 +147,7 @@ fun ServerEditScreen(
                                 val digits = value.filter { it.isDigit() }.take(5)
                                 update { it.copy(port = digits.toIntOrNull() ?: it.port) }
                             },
-                            label = "پورت",
+                            label = tr("Port", "پورت"),
                             modifier = Modifier.weight(0.8f),
                             keyboardType = KeyboardType.Number
                         )
@@ -177,25 +178,28 @@ fun ServerEditScreen(
                     AppTextField(
                         value = current.initialPath,
                         onValueChange = { value -> update { it.copy(initialPath = value) } },
-                        label = "مسیر شروع (مثلاً /public_html)"
+                        label = tr("Start path (e.g. /public_html)", "مسیر شروع (مثلاً /public_html)")
                     )
                     Spacer(Modifier.height(10.dp))
                     AppTextField(
                         value = current.groupName,
                         onValueChange = { value -> update { it.copy(groupName = value) } },
-                        label = "گروه (اختیاری)",
+                        label = tr("Group (optional)", "گروه (اختیاری)"),
                         leadingIcon = Icons.Rounded.Folder
                     )
                     Spacer(Modifier.height(10.dp))
                     AppTextField(
                         value = current.publicBaseUrl,
                         onValueChange = { value -> update { it.copy(publicBaseUrl = value.trim()) } },
-                        label = "آدرس عمومی سایت برای کپی لینک (اختیاری)",
+                        label = tr("Public site URL for copying links (optional)", "آدرس عمومی سایت برای کپی لینک (اختیاری)"),
                         leadingIcon = Icons.Rounded.Link
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "مثلاً https://example.com یا https://example.com/files — اگر خالی بماند، لینک از روی آدرس سرور ساخته می‌شود.",
+                        tr(
+                        "e.g. https://example.com or https://example.com/files — if left empty, links are built from the server address.",
+                        "مثلاً https://example.com یا https://example.com/files — اگر خالی بماند، لینک از روی آدرس سرور ساخته می‌شود."
+                    ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -204,25 +208,25 @@ fun ServerEditScreen(
 
             item(key = "auth") {
                 SectionCard {
-                    SectionTitle("ورود و امنیت")
+                    SectionTitle(tr("Login & security", "ورود و امنیت"))
                     Spacer(Modifier.height(12.dp))
                     AppTextField(
                         value = current.username,
                         onValueChange = { value -> update { it.copy(username = value.trim()) } },
-                        label = "نام کاربری"
+                        label = tr("Username", "نام کاربری")
                     )
                     Spacer(Modifier.height(10.dp))
                     AppTextField(
                         value = current.password,
                         onValueChange = { value -> update { it.copy(password = value) } },
-                        label = "رمز عبور",
+                        label = tr("Password", "رمز عبور"),
                         isPassword = true,
                         passwordVisible = passwordVisible,
                         trailingIcon = {
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                 Icon(
                                     if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = "نمایش رمز"
+                                    contentDescription = tr("Show password", "نمایش رمز")
                                 )
                             }
                         }
@@ -232,7 +236,7 @@ fun ServerEditScreen(
                         AppTextField(
                             value = current.privateKey,
                             onValueChange = { value -> update { it.copy(privateKey = value) } },
-                            label = "کلید خصوصی SSH (اختیاری - OpenSSH / PEM)",
+                            label = tr("SSH private key (optional — OpenSSH / PEM)", "کلید خصوصی SSH (اختیاری - OpenSSH / PEM)"),
                             singleLine = false,
                             minLines = 4
                         )
@@ -240,13 +244,13 @@ fun ServerEditScreen(
                         AppTextField(
                             value = current.keyPassphrase,
                             onValueChange = { value -> update { it.copy(keyPassphrase = value) } },
-                            label = "رمز کلید خصوصی (اختیاری)",
+                            label = tr("Private key passphrase (optional)", "رمز کلید خصوصی (اختیاری)"),
                             isPassword = true,
                             passwordVisible = passwordVisible
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "اگر کلید خصوصی وارد شود، احراز هویت با کلید انجام می‌شود.",
+                            tr("If a private key is provided, the account is authenticated by key.", "اگر کلید خصوصی وارد شود، احراز هویت با کلید انجام می‌شود."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -254,16 +258,16 @@ fun ServerEditScreen(
                     Spacer(Modifier.height(8.dp))
                     if (current.protocol == ProtocolType.FTPS) {
                         SwitchRow(
-                            title = "TLS مخفی (Implicit)",
-                            subtitle = "فقط اگر سرور شما پورت 990 یا Implicit FTPS دارد",
+                            title = tr("Implicit TLS", "TLS مخفی (Implicit)"),
+                            subtitle = tr("Only if your server uses port 990 or Implicit FTPS", "فقط اگر سرور شما پورت 990 یا Implicit FTPS دارد"),
                             checked = current.implicitTls,
                             onCheckedChange = { value -> update { it.copy(implicitTls = value) } }
                         )
                     }
                     if (current.protocol == ProtocolType.WEBDAV) {
                         SwitchRow(
-                            title = "اتصال امن HTTPS",
-                            subtitle = "WebDAV روی SSL/TLS (معمولاً پورت 443)",
+                            title = tr("Secure HTTPS", "اتصال امن HTTPS"),
+                            subtitle = tr("WebDAV over SSL/TLS (usually port 443)", "WebDAV روی SSL/TLS (معمولاً پورت 443)"),
                             checked = current.implicitTls,
                             onCheckedChange = { value ->
                                 update {
@@ -281,15 +285,15 @@ fun ServerEditScreen(
                     }
                     if (current.protocol == ProtocolType.FTP || current.protocol == ProtocolType.FTPS) {
                         SwitchRow(
-                            title = "حالت Passive",
-                            subtitle = "توصیه‌شده برای اکثر سرورها و شبکه‌ها",
+                            title = tr("Passive mode", "حالت Passive"),
+                            subtitle = tr("Recommended for most servers and networks", "توصیه‌شده برای اکثر سرورها و شبکه‌ها"),
                             checked = current.passive,
                             onCheckedChange = { value -> update { it.copy(passive = value) } }
                         )
                     }
                     SwitchRow(
-                        title = "سرور محبوب",
-                        subtitle = "نمایش در بالای لیست",
+                        title = tr("Favorite server", "سرور محبوب"),
+                        subtitle = tr("Show at the top of the list", "نمایش در بالای لیست"),
                         checked = current.favorite,
                         onCheckedChange = { value -> update { it.copy(favorite = value) } }
                     )
@@ -300,7 +304,7 @@ fun ServerEditScreen(
                 SectionCard {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         GradientButton(
-                            text = if (saving) "در حال ذخیره..." else "ذخیره سرور",
+                            text = if (saving) tr("Saving...", "در حال ذخیره...") else tr("Save server", "ذخیره سرور"),
                             onClick = {
                                 if (current.host.isBlank() || saving) return@GradientButton
                                 saving = true
@@ -319,16 +323,16 @@ fun ServerEditScreen(
                             enabled = current.host.isNotBlank() && !saving
                         )
                         SoftButton(
-                            text = "تست اتصال",
+                            text = tr("Test connection", "تست اتصال"),
                             onClick = {
                                 if (current.host.isBlank()) return@SoftButton
                                 testState = TestState(testing = true)
                                 scope.launch {
                                     val result = ConnectionManager.test(current)
                                     testState = if (result.isSuccess) {
-                                        TestState(result = result.getOrNull() ?: "اتصال موفق بود ✓", ok = true)
+                                        TestState(result = result.getOrNull() ?: tr("Connection successful ✓", "اتصال موفق بود ✓"), ok = true)
                                     } else {
-                                        TestState(result = result.exceptionOrNull()?.message ?: "اتصال ناموفق بود", ok = false)
+                                        TestState(result = result.exceptionOrNull()?.message ?: tr("Connection failed", "اتصال ناموفق بود"), ok = false)
                                     }
                                 }
                             },
@@ -344,7 +348,7 @@ fun ServerEditScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(8.dp))
-                                Text("در حال تست اتصال...", style = MaterialTheme.typography.bodySmall)
+                                Text(tr("Testing connection...", "در حال تست اتصال..."), style = MaterialTheme.typography.bodySmall)
                             }
                         } else {
                             Text(
@@ -357,7 +361,7 @@ fun ServerEditScreen(
                     if (serverId != null && serverId != 0L) {
                         Spacer(Modifier.height(12.dp))
                         SoftButton(
-                            text = "حذف سرور",
+                            text = tr("Delete server", "حذف سرور"),
                             onClick = { showDeleteConfirm = true },
                             modifier = Modifier.fillMaxWidth(),
                             icon = Icons.Rounded.Delete
@@ -371,8 +375,8 @@ fun ServerEditScreen(
     if (showDeleteConfirm && serverId != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("حذف سرور") },
-            text = { Text("سرور «${current.name.ifBlank { current.host }}» حذف شود؟") },
+            title = { Text(tr("Delete server", "حذف سرور")) },
+            text = { Text(tr("Delete server \"${current.name.ifBlank { current.host }}\"?", "سرور «${current.name.ifBlank { current.host }}» حذف شود؟")) },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteConfirm = false
@@ -382,11 +386,11 @@ fun ServerEditScreen(
                         onDone()
                     }
                 }) {
-                    Text("حذف", color = MaterialTheme.colorScheme.error)
+                    Text(tr("Delete", "حذف"), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("انصراف") }
+                TextButton(onClick = { showDeleteConfirm = false }) { Text(tr("Cancel", "انصراف")) }
             }
         )
     }

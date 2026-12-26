@@ -1,5 +1,6 @@
 package ir.driveb.app.ui.screens
 
+import ir.driveb.app.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -123,10 +124,10 @@ fun LockScreen(
         Text("DriveB", style = MaterialTheme.typography.titleLarge, fontSize = 24.sp)
         Spacer(Modifier.height(6.dp))
         val statusText = when {
-            error -> "رمز اشتباه است؛ دوباره تلاش کنید"
+            error -> tr("Wrong PIN. Try again.", "رمز اشتباه است؛ دوباره تلاش کنید")
             !biometricError.isNullOrBlank() -> biometricError
-            biometricEnabled -> "برای ورود، اثر انگشت خود را بزنید یا رمز ۴ رقمی را وارد کنید"
-            else -> "برای ورود، رمز ۴ رقمی را وارد کنید"
+            biometricEnabled -> tr("Use your fingerprint or enter the 4-digit PIN", "برای ورود، اثر انگشت خود را بزنید یا رمز ۴ رقمی را وارد کنید")
+            else -> tr("Enter your 4-digit PIN to continue", "برای ورود، رمز ۴ رقمی را وارد کنید")
         }
         Text(
             text = statusText,
@@ -166,7 +167,7 @@ fun LockScreen(
                                     if (biometricEnabled) {
                                         Icon(
                                             Icons.Rounded.Fingerprint,
-                                            contentDescription = "ورود با اثر انگشت",
+                                            contentDescription = tr("Unlock with fingerprint", "ورود با اثر انگشت"),
                                             tint = Teal,
                                             modifier = Modifier.size(30.dp)
                                         )
@@ -184,7 +185,7 @@ fun LockScreen(
                                 content = {
                                     Icon(
                                         Icons.Rounded.Backspace,
-                                        contentDescription = "حذف",
+                                        contentDescription = tr("Delete", "حذف"),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }

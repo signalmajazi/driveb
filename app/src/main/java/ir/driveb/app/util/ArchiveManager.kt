@@ -1,5 +1,6 @@
 package ir.driveb.app.util
 
+import ir.driveb.app.i18n.tr
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -17,7 +18,7 @@ object ArchiveManager {
                 val outFile = File(targetDir, entry.name)
                 val canonical = outFile.canonicalPath
                 if (canonical != targetDir.canonicalPath && !canonical.startsWith(rootPath)) {
-                    throw IllegalStateException("مسیر ناامن در فایل ZIP: ${entry.name}")
+                    throw IllegalStateException(tr("Unsafe path in ZIP file: ${entry.name}", "مسیر ناامن در فایل ZIP: ${entry.name}"))
                 }
                 if (entry.isDirectory) {
                     outFile.mkdirs()

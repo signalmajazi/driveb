@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
@@ -39,6 +38,7 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -69,6 +69,10 @@ import ir.driveb.app.BuildConfig
 import ir.driveb.app.data.AppSettings
 import ir.driveb.app.data.PinHasher
 import ir.driveb.app.data.remote.ConnectionManager
+import ir.driveb.app.i18n.AppLanguage
+import ir.driveb.app.i18n.languageLabel
+import ir.driveb.app.i18n.tr
+import ir.driveb.app.i18n.trNumber
 import ir.driveb.app.model.ExportBundle
 import ir.driveb.app.ui.components.AppTextField
 import ir.driveb.app.ui.components.SectionCard
@@ -129,7 +133,11 @@ fun SettingsScreen() {
                             ?: error("cannot open file")
                     }.isSuccess
                 }
-                message = if (ok) "پشتیبان سرورها ذخیره شد" else "ذخیره پشتیبان ناموفق بود"
+                message = if (ok) {
+                    tr("Server backup saved", "پشتیبان سرورها ذخیره شد")
+                } else {
+                    tr("Could not save the backup", "ذخیره پشتیبان ناموفق بود")
+                }
             }
         }
     }
@@ -138,7 +146,7 @@ fun SettingsScreen() {
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val imported = withContext(Dispatchers.IO) {
+                val importedCount = withContext(Dispatchers.IO) {
                     runCatching {
                         val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                             ?: error("cannot open file")
@@ -147,7 +155,11 @@ fun SettingsScreen() {
                         bundle.servers.size
                     }.getOrNull()
                 }
-                message = if (imported != null) "$imported سرور بازیابی شد" else "خواندن فایل پشتیبان ناموفق بود"
+                message = if (importedCount != null) {
+                    tr("$importedCount server(s) restored", "${trNumber(importedCount)} سرور بازیابی شد")
+                } else {
+                    tr("Could not read the backup file", "خواندن فایل پشتیبان ناموفق بود")
+                }
             }
         }
     }
@@ -198,13 +210,14 @@ fun SettingsScreen() {
         savedFiles = stats.second
     }
 
-    // A connected server that reports filesystem capacity is shown at the top of the
-    // storage card; when none is connected the internal app storage is shown instead.
+    // A connected server that reports filesystem capacity is shown in the storage card;
+    // when none is connected the internal app storage is shown instead.
     val storageConnection = connections.values.firstOrNull {
         it.info.storageTotal != null && it.info.storageFree != null && it.info.storageTotal > 0L
     }
     val storageServerName = storageConnection?.let { conn ->
-        servers.firstOrNull { it.id == conn.serverId }?.let { it.name.ifBlank { it.host } } ?: "سرور متصل"
+        servers.firstOrNull { it.id == conn.serverId }?.let { it.name.ifBlank { it.host } }
+            ?: tr("Connected server", "سرور متصل")
     }
 
     Column(
@@ -217,22 +230,25 @@ fun SettingsScreen() {
             TintedIconBox(icon = Icons.Rounded.Settings, size = 40, iconSize = 22)
             Spacer(Modifier.width(10.dp))
             Column {
-                Text("تنظیمات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "ظاهر، امنیت، انتقال و پشتیبان‌گیری",
+                    tr("Settings", "تنظیمات"),
+                    style = MaterialTheme.typography.titleLarge
+                )
+                Text(
+                    tr("Appearance, security, transfers and backup", "ظاهر، امنیت، انتقال و پشتیبان‌گیری"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 90.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val banner = message
             if (banner != null) {
@@ -243,19 +259,270 @@ fun SettingsScreen() {
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = { message = null }) { Text("باشه") }
+                        TextButton(onClick = { message = null }) { Text(tr("OK", "باشه")) }
+                    }
+                }
+            }
+
+            // ---------- Appearance & language ----------
+            SectionCard(padding = 14) {
+                SectionTitle(tr("Appearance", "ظاهر برنامه"))
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    tr("Theme", "تم"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "system" to tr("System", "سیستم"),
+                        "light" to tr("Light", "روشن"),
+                        "dark" to tr("Dark", "تیره")
+                    ).forEach { (value, label) ->
+                        SmallChip(
+                            text = label,
+                            selected = settings.theme == value,
+                            onClick = { update { it.copy(theme = value) } },
+                            icon = if (value == "dark") Icons.Rounded.DarkMode else null
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    tr("Accent color", "رنگ اصلی"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AccentPalettes.forEach { palette ->
+                        SmallChip(
+                            text = tr(palette.labelEn, palette.label),
+                            selected = settings.accent == palette.key,
+                            onClick = { update { it.copy(accent = palette.key) } },
+                            dotColor = palette.primary
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.Translate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        tr("Language", "زبان برنامه"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AppLanguage.options.forEach { option ->
+                        SmallChip(
+                            text = languageLabel(option),
+                            selected = settings.language == option,
+                            onClick = { update { it.copy(language = option) } }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    tr(
+                        "English and Persian are fully supported. The interface direction switches automatically.",
+                        "فارسی و انگلیسی کاملاً پشتیبانی می‌شوند. جهت رابط به‌صورت خودکار عوض می‌شود."
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // ---------- Security ----------
+            SectionCard(padding = 14) {
+                SectionTitle(tr("Lock & security", "قفل و امنیت"))
+                Spacer(Modifier.height(4.dp))
+                SwitchRow(
+                    title = tr("App lock", "قفل برنامه"),
+                    subtitle = if (settings.lockEnabled && settings.pinHash.isNotBlank()) {
+                        tr("Protected by 4-digit PIN or fingerprint", "ورود با رمز ۴ رقمی یا اثر انگشت")
+                    } else {
+                        tr("Require a 4-digit PIN when opening the app", "رمز ۴ رقمی هنگام باز کردن برنامه")
+                    },
+                    checked = settings.lockEnabled && settings.pinHash.isNotBlank(),
+                    onCheckedChange = { enabled ->
+                        if (enabled) {
+                            pinDialog = true
+                        } else {
+                            update { it.copy(lockEnabled = false, pinHash = "", biometricEnabled = false) }
+                        }
+                    }
+                )
+                if (settings.lockEnabled && settings.pinHash.isNotBlank()) {
+                    SwitchRow(
+                        title = tr("Fingerprint unlock", "ورود با اثر انگشت"),
+                        subtitle = if (biometricAvailable) {
+                            tr("Use the device fingerprint or face sensor", "ورود با اثر انگشت یا چهره دستگاه")
+                        } else {
+                            tr("This device has no active fingerprint sensor", "این دستگاه حسگر اثر انگشت فعال ندارد")
+                        },
+                        checked = settings.biometricEnabled && biometricAvailable,
+                        enabled = biometricAvailable,
+                        onCheckedChange = { enabled -> update { it.copy(biometricEnabled = enabled) } }
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        tr("Auto-lock delay", "زمان قفل خودکار"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            0 to tr("Immediately", "فوری"),
+                            1 to tr("1 minute", "۱ دقیقه"),
+                            5 to tr("5 minutes", "۵ دقیقه"),
+                            15 to tr("15 minutes", "۱۵ دقیقه")
+                        ).forEach { (minutes, label) ->
+                            SmallChip(
+                                text = label,
+                                selected = settings.autoLockMinutes == minutes,
+                                onClick = { update { it.copy(autoLockMinutes = minutes) } }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    CompactButton(
+                        text = tr("Change 4-digit PIN", "تغییر رمز ۴ رقمی"),
+                        icon = Icons.Rounded.Password,
+                        onClick = { pinDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // ---------- File browser ----------
+            SectionCard(padding = 14) {
+                SectionTitle(tr("File browser", "مرورگر فایل"))
+                Spacer(Modifier.height(4.dp))
+                SwitchRow(
+                    title = tr("Show hidden files", "نمایش فایل‌های مخفی"),
+                    subtitle = tr("Files whose name starts with a dot (e.g. .htaccess)", "فایل‌هایی که با نقطه شروع می‌شوند (مثل .htaccess)"),
+                    checked = settings.showHidden,
+                    onCheckedChange = { enabled -> update { it.copy(showHidden = enabled) } }
+                )
+                SwitchRow(
+                    title = tr("Confirm before deleting", "تأیید قبل از حذف"),
+                    subtitle = tr("Show a confirmation dialog before deleting files", "پیش از حذف فایل‌ها پنجره تأیید نمایش داده شود"),
+                    checked = settings.confirmDelete,
+                    onCheckedChange = { enabled -> update { it.copy(confirmDelete = enabled) } }
+                )
+                SwitchRow(
+                    title = tr("Remember last folder per server", "یادآوری آخرین پوشه هر سرور"),
+                    subtitle = tr("Reopen the last visited folder when you connect", "هنگام اتصال، آخرین پوشه باز شده نمایش داده شود"),
+                    checked = settings.rememberLastPath,
+                    onCheckedChange = { enabled ->
+                        update { it.copy(rememberLastPath = enabled) }
+                        if (!enabled) scope.launch { app.settingsRepository.clearLastPaths() }
+                    }
+                )
+            }
+
+            // ---------- Transfers ----------
+            SectionCard(padding = 14) {
+                SectionTitle(tr("File transfers", "انتقال فایل"))
+                Spacer(Modifier.height(4.dp))
+                SwitchRow(
+                    title = tr("Wi-Fi only", "فقط با Wi-Fi"),
+                    subtitle = tr("Transfer only on Wi-Fi or unmetered networks", "انتقال فقط روی Wi-Fi یا شبکه بدون مصرف داده"),
+                    checked = settings.wifiOnly,
+                    onCheckedChange = { enabled -> update { it.copy(wifiOnly = enabled) } }
+                )
+                SwitchRow(
+                    title = tr("Notify when a transfer finishes", "اعلان پایان انتقال"),
+                    subtitle = tr("Show a notification when an upload or download completes", "اعلان هنگام کامل شدن آپلود یا دانلود"),
+                    checked = settings.notifyOnComplete,
+                    onCheckedChange = { enabled -> update { it.copy(notifyOnComplete = enabled) } }
+                )
+                SwitchRow(
+                    title = tr("Keep screen on during transfers", "روشن ماندن صفحه هنگام انتقال"),
+                    subtitle = tr("Don't let the screen turn off while uploading or downloading", "صفحه در حین آپلود یا دانلود خاموش نشود"),
+                    checked = settings.keepScreenOn,
+                    onCheckedChange = { enabled -> update { it.copy(keepScreenOn = enabled) } }
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    tr("Parallel transfers (concurrent uploads/downloads)", "انتقال‌های هم‌زمان (آپلود/دانلود موازی)"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(1, 2, 3, 4, 6, 8).forEach { count ->
+                        SmallChip(
+                            text = tr("$count files", "${trNumber(count)} فایل"),
+                            selected = settings.maxParallel == count,
+                            onClick = { update { it.copy(maxParallel = count) } },
+                            icon = Icons.Rounded.SwapVert
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    tr("Upload and download speed limit", "محدودیت سرعت آپلود و دانلود"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        0 to tr("Unlimited", "بدون محدودیت"),
+                        1024 to tr("1 MB/s", "۱ MB/s"),
+                        2048 to tr("2 MB/s", "۲ MB/s"),
+                        5120 to tr("5 MB/s", "۵ MB/s")
+                    ).forEach { (kbps, label) ->
+                        SmallChip(
+                            text = label,
+                            selected = settings.speedLimitKbps == kbps,
+                            onClick = { update { it.copy(speedLimitKbps = kbps) } }
+                        )
                     }
                 }
             }
 
             // ---------- Storage: connected server first, internal storage as fallback ----------
-            SectionCard(padding = 13) {
+            SectionCard(padding = 14) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TintedIconBox(icon = Icons.Rounded.Storage, size = 34, iconSize = 18)
                     Spacer(Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (storageConnection != null) "حافظه سرور" else "حافظه داخلی برنامه",
+                            text = if (storageConnection != null) {
+                                tr("Server storage", "حافظه سرور")
+                            } else {
+                                tr("App storage", "حافظه داخلی برنامه")
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -280,7 +547,11 @@ fun SettingsScreen() {
                             modifier = Modifier.size(34.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = "به‌روزرسانی حافظه", modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Rounded.Refresh,
+                                    contentDescription = tr("Refresh storage", "به‌روزرسانی حافظه"),
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
@@ -300,29 +571,35 @@ fun SettingsScreen() {
                         strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
                     )
                     Spacer(Modifier.height(6.dp))
-                    CompactValueRow("استفاده‌شده", Format.size(used))
-                    CompactValueRow("باقی‌مانده", Format.size(free))
-                    CompactValueRow("کل فضای سرور", Format.size(total))
+                    CompactValueRow(tr("Used", "استفاده‌شده"), Format.size(used))
+                    CompactValueRow(tr("Free", "باقی‌مانده"), Format.size(free))
+                    CompactValueRow(tr("Total server space", "کل فضای سرور"), Format.size(total))
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "حافظه داخلی برنامه: ${Format.size(usedBytes)} • $savedFiles فایل",
+                        tr(
+                            "App storage: ${Format.size(usedBytes)} • $savedFiles files",
+                            "حافظه داخلی برنامه: ${Format.size(usedBytes)} • ${trNumber(savedFiles)} فایل"
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     Spacer(Modifier.height(6.dp))
-                    CompactValueRow("حجم فایل‌های ذخیره‌شده", Format.size(usedBytes))
-                    CompactValueRow("تعداد فایل", "$savedFiles مورد")
+                    CompactValueRow(tr("Saved files size", "حجم فایل‌های ذخیره‌شده"), Format.size(usedBytes))
+                    CompactValueRow(tr("File count", "تعداد فایل"), tr("$savedFiles items", "${trNumber(savedFiles)} مورد"))
                     Text(
-                        "برای نمایش حافظه سرور، ابتدا به یک سرور متصل شوید.",
+                        tr(
+                            "Connect to a server to see its storage here.",
+                            "برای نمایش حافظه سرور، ابتدا به یک سرور متصل شوید."
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CompactButton(
-                        text = "پاک‌سازی موقت",
+                        text = tr("Clear cache", "پاک‌سازی موقت"),
                         icon = Icons.Rounded.DeleteSweep,
                         onClick = {
                             scope.launch {
@@ -339,13 +616,16 @@ fun SettingsScreen() {
                                         sum
                                     }.getOrDefault(0L)
                                 }
-                                message = "حافظه موقت پاک شد (${Format.size(freed)} آزاد شد)"
+                                message = tr(
+                                    "Temporary files cleared (${Format.size(freed)} freed)",
+                                    "حافظه موقت پاک شد (${Format.size(freed)} آزاد شد)"
+                                )
                             }
                         },
                         modifier = Modifier.weight(1f)
                     )
                     CompactButton(
-                        text = "پاک‌کردن مسیرهای اخیر",
+                        text = tr("Clear recents", "پاک‌کردن مسیرهای اخیر"),
                         icon = Icons.Rounded.DeleteSweep,
                         onClick = {
                             scope.launch {
@@ -354,7 +634,7 @@ fun SettingsScreen() {
                                 } catch (e: Exception) {
                                     // Ignore storage failures.
                                 }
-                                message = "مسیرهای ذخیره‌شده پاک شد"
+                                message = tr("Saved recent paths cleared", "مسیرهای ذخیره‌شده پاک شد")
                             }
                         },
                         modifier = Modifier.weight(1f)
@@ -362,203 +642,19 @@ fun SettingsScreen() {
                 }
             }
 
-            // ---------- Appearance ----------
-            SectionCard(padding = 13) {
-                SectionTitle("ظاهر برنامه")
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf("system" to "سیستم", "light" to "روشن", "dark" to "تیره").forEach { (value, label) ->
-                        SmallChip(
-                            text = label,
-                            selected = settings.theme == value,
-                            onClick = { update { it.copy(theme = value) } },
-                            icon = if (value == "dark") Icons.Rounded.DarkMode else null
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    AccentPalettes.forEach { palette ->
-                        SmallChip(
-                            text = palette.label,
-                            selected = settings.accent == palette.key,
-                            onClick = { update { it.copy(accent = palette.key) } },
-                            dotColor = palette.primary
-                        )
-                    }
-                }
-            }
-
-            // ---------- Security ----------
-            SectionCard(padding = 13) {
-                SectionTitle("قفل و امنیت")
-                Spacer(Modifier.height(4.dp))
-                SwitchRow(
-                    title = "قفل برنامه",
-                    subtitle = if (settings.lockEnabled && settings.pinHash.isNotBlank())
-                        "ورود با رمز ۴ رقمی یا اثر انگشت"
-                    else "رمز ۴ رقمی هنگام باز کردن برنامه",
-                    checked = settings.lockEnabled && settings.pinHash.isNotBlank(),
-                    onCheckedChange = { enabled ->
-                        if (enabled) {
-                            pinDialog = true
-                        } else {
-                            update { it.copy(lockEnabled = false, pinHash = "", biometricEnabled = false) }
-                        }
-                    }
-                )
-                if (settings.lockEnabled && settings.pinHash.isNotBlank()) {
-                    SwitchRow(
-                        title = "ورود با اثر انگشت",
-                        subtitle = if (biometricAvailable) "ورود با اثر انگشت یا چهره دستگاه"
-                        else "این دستگاه حسگر اثر انگشت فعال ندارد",
-                        checked = settings.biometricEnabled && biometricAvailable,
-                        enabled = biometricAvailable,
-                        onCheckedChange = { enabled -> update { it.copy(biometricEnabled = enabled) } }
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "زمان قفل خودکار",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(0 to "فوری", 1 to "۱ دقیقه", 5 to "۵ دقیقه", 15 to "۱۵ دقیقه").forEach { (minutes, label) ->
-                            SmallChip(
-                                text = label,
-                                selected = settings.autoLockMinutes == minutes,
-                                onClick = { update { it.copy(autoLockMinutes = minutes) } }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    CompactButton(
-                        text = "تغییر رمز ۴ رقمی",
-                        icon = Icons.Rounded.Password,
-                        onClick = { pinDialog = true },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-
-            // ---------- File browser ----------
-            SectionCard(padding = 13) {
-                SectionTitle("مرورگر فایل")
-                Spacer(Modifier.height(4.dp))
-                SwitchRow(
-                    title = "نمایش فایل‌های مخفی",
-                    subtitle = "فایل‌هایی که با نقطه شروع می‌شوند (مثل .htaccess)",
-                    checked = settings.showHidden,
-                    onCheckedChange = { enabled -> update { it.copy(showHidden = enabled) } }
-                )
-                SwitchRow(
-                    title = "تأیید قبل از حذف",
-                    subtitle = "پیش از حذف فایل‌ها پنجره تأیید نمایش داده شود",
-                    checked = settings.confirmDelete,
-                    onCheckedChange = { enabled -> update { it.copy(confirmDelete = enabled) } }
-                )
-                SwitchRow(
-                    title = "یادآوری آخرین پوشه هر سرور",
-                    subtitle = "هنگام اتصال، آخرین پوشه باز شده نمایش داده شود",
-                    checked = settings.rememberLastPath,
-                    onCheckedChange = { enabled ->
-                        update { it.copy(rememberLastPath = enabled) }
-                        if (!enabled) scope.launch { app.settingsRepository.clearLastPaths() }
-                    }
-                )
-            }
-
-            // ---------- Transfers ----------
-            SectionCard(padding = 13) {
-                SectionTitle("انتقال فایل")
-                Spacer(Modifier.height(4.dp))
-                SwitchRow(
-                    title = "فقط با Wi-Fi",
-                    subtitle = "انتقال فقط روی Wi-Fi یا شبکه بدون مصرف داده",
-                    checked = settings.wifiOnly,
-                    onCheckedChange = { enabled -> update { it.copy(wifiOnly = enabled) } }
-                )
-                SwitchRow(
-                    title = "اعلان پایان انتقال",
-                    subtitle = "اعلان هنگام کامل شدن آپلود یا دانلود",
-                    checked = settings.notifyOnComplete,
-                    onCheckedChange = { enabled -> update { it.copy(notifyOnComplete = enabled) } }
-                )
-                SwitchRow(
-                    title = "روشن ماندن صفحه هنگام انتقال",
-                    subtitle = "صفحه در حین آپلود یا دانلود خاموش نشود",
-                    checked = settings.keepScreenOn,
-                    onCheckedChange = { enabled -> update { it.copy(keepScreenOn = enabled) } }
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "انتقال‌های هم‌زمان (آپلود/دانلود موازی)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(1 to "۱", 2 to "۲", 3 to "۳", 4 to "۴", 6 to "۶", 8 to "۸").forEach { (count, label) ->
-                        SmallChip(
-                            text = "$label فایل",
-                            selected = settings.maxParallel == count,
-                            onClick = { update { it.copy(maxParallel = count) } },
-                            icon = Icons.Rounded.SwapVert
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "محدودیت سرعت آپلود و دانلود",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(
-                        0 to "بدون محدودیت",
-                        1024 to "۱ MB/s",
-                        2048 to "۲ MB/s",
-                        5120 to "۵ MB/s"
-                    ).forEach { (kbps, label) ->
-                        SmallChip(
-                            text = label,
-                            selected = settings.speedLimitKbps == kbps,
-                            onClick = { update { it.copy(speedLimitKbps = kbps) } }
-                        )
-                    }
-                }
-            }
-
-            // ---------- Backup, vault, about ----------
-            SectionCard(padding = 13) {
-                SectionTitle("پشتیبان‌گیری، گاوصندوق و درباره")
+            // ---------- Backup, vault, about & support ----------
+            SectionCard(padding = 14) {
+                SectionTitle(tr("Backup, vault & about", "پشتیبان‌گیری، گاوصندوق و درباره"))
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CompactButton(
-                        text = "خروجی سرورها",
+                        text = tr("Export servers", "خروجی سرورها"),
                         icon = Icons.Rounded.Backup,
                         onClick = { exportLauncher.launch("driveb-servers.json") },
                         modifier = Modifier.weight(1f)
                     )
                     CompactButton(
-                        text = "بازیابی",
+                        text = tr("Restore", "بازیابی"),
                         icon = Icons.Rounded.Restore,
                         onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                         modifier = Modifier.weight(1f)
@@ -567,13 +663,13 @@ fun SettingsScreen() {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CompactButton(
-                        text = "گاوصندوق امن",
+                        text = tr("Secure vault", "گاوصندوق امن"),
                         icon = Icons.Rounded.Lock,
                         onClick = { showVault = true },
                         modifier = Modifier.weight(1f)
                     )
                     CompactButton(
-                        text = "حریم خصوصی",
+                        text = tr("Privacy", "حریم خصوصی"),
                         icon = Icons.Rounded.PrivacyTip,
                         onClick = { showPrivacy = true },
                         modifier = Modifier.weight(1f)
@@ -582,21 +678,24 @@ fun SettingsScreen() {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CompactButton(
-                        text = "درباره برنامه",
+                        text = tr("About", "درباره برنامه"),
                         icon = Icons.Rounded.Info,
                         onClick = { showAbout = true },
                         modifier = Modifier.weight(1f)
                     )
                     CompactButton(
-                        text = "پشتیبانی",
+                        text = tr("Support", "پشتیبانی"),
                         icon = Icons.Rounded.Email,
                         onClick = { openSupportEmail(context) },
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
-                    "DriveB ${BuildConfig.VERSION_NAME} • ساخته‌شده توسط تیم signalmajazi",
+                    tr(
+                        "DriveB ${BuildConfig.VERSION_NAME} • Built by signalmajazi team",
+                        "DriveB ${BuildConfig.VERSION_NAME} • ساخته‌شده توسط تیم signalmajazi"
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -625,7 +724,7 @@ fun SettingsScreen() {
                     )
                 }
                 pinDialog = false
-                message = "رمز ۴ رقمی ذخیره شد"
+                message = tr("4-digit PIN saved", "رمز ۴ رقمی ذخیره شد")
             }
         )
     }
@@ -649,7 +748,7 @@ private fun CompactValueRow(label: String, value: String) {
     }
 }
 
-/** Small pill-shaped selectable chip used throughout the compact settings screen. */
+/** Small pill-shaped selectable chip used throughout the settings screen. */
 @Composable
 private fun SmallChip(
     text: String,
@@ -718,12 +817,15 @@ private fun CompactButton(
     }
 }
 
-private fun openSupportEmail(context: android.content.Context) {
+internal fun openSupportEmail(context: android.content.Context) {
     val address = "mihanp20@gmail.com"
-    val subject = "پشتیبانی DriveB — نسخه ${BuildConfig.VERSION_NAME}"
+    val subject = tr(
+        "DriveB support — version ${BuildConfig.VERSION_NAME}",
+        "پشتیبانی DriveB — نسخه ${BuildConfig.VERSION_NAME}"
+    )
     val mailTo = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$address")).apply {
         putExtra(Intent.EXTRA_SUBJECT, subject)
-        putExtra(Intent.EXTRA_TEXT, "سلام،\n\n")
+        putExtra(Intent.EXTRA_TEXT, tr("Hello,\n\n", "سلام،\n\n"))
     }
     val opened = runCatching { context.startActivity(mailTo) }.isSuccess
     if (!opened) {
@@ -732,9 +834,17 @@ private fun openSupportEmail(context: android.content.Context) {
             putExtra(Intent.EXTRA_EMAIL, arrayOf(address))
             putExtra(Intent.EXTRA_SUBJECT, subject)
         }
-        val chooser = runCatching { context.startActivity(Intent.createChooser(fallback, "ارسال ایمیل به پشتیبانی")) }.isSuccess
+        val chooser = runCatching {
+            context.startActivity(
+                Intent.createChooser(fallback, tr("Send support email", "ارسال ایمیل به پشتیبانی"))
+            )
+        }.isSuccess
         if (!chooser) {
-            Toast.makeText(context, "برنامه ایمیل روی دستگاه پیدا نشد. آدرس: $address", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                context,
+                tr("No email app found. Address: $address", "برنامه ایمیل روی دستگاه پیدا نشد. آدرس: $address"),
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 }
@@ -750,13 +860,18 @@ private fun PinSetupDialog(
     val valid = first.length == 4 && second.length == 4 && first == second
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (hasExisting) "تغییر رمز ۴ رقمی" else "تعیین رمز ۴ رقمی") },
+        title = {
+            Text(
+                if (hasExisting) tr("Change 4-digit PIN", "تغییر رمز ۴ رقمی")
+                else tr("Set a 4-digit PIN", "تعیین رمز ۴ رقمی")
+            )
+        },
         text = {
             Column {
                 AppTextField(
                     value = first,
                     onValueChange = { value -> first = value.filter { it.isDigit() }.take(4) },
-                    label = "رمز جدید",
+                    label = tr("New PIN", "رمز جدید"),
                     isPassword = true,
                     keyboardType = KeyboardType.NumberPassword
                 )
@@ -764,14 +879,14 @@ private fun PinSetupDialog(
                 AppTextField(
                     value = second,
                     onValueChange = { value -> second = value.filter { it.isDigit() }.take(4) },
-                    label = "تکرار رمز",
+                    label = tr("Repeat PIN", "تکرار رمز"),
                     isPassword = true,
                     keyboardType = KeyboardType.NumberPassword
                 )
                 if (second.length == 4 && first != second) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "رمزها یکسان نیستند",
+                        tr("PINs don't match", "رمزها یکسان نیستند"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -779,10 +894,10 @@ private fun PinSetupDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(first) }, enabled = valid) { Text("ذخیره") }
+            TextButton(onClick = { onConfirm(first) }, enabled = valid) { Text(tr("Save", "ذخیره")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancel", "انصراف")) }
         }
     )
 }

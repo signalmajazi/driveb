@@ -41,6 +41,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ir.driveb.app.i18n.tr
 import ir.driveb.app.model.ProtocolType
 import ir.driveb.app.ui.theme.BrandGradient
 import ir.driveb.app.ui.theme.MintCard
@@ -413,7 +414,7 @@ fun ScreenHeader(
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(
                         Icons.Rounded.ArrowBack,
-                        contentDescription = "بازگشت",
+                        contentDescription = tr("Back", "بازگشت"),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
