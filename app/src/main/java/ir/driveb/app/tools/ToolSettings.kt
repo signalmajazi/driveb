@@ -131,7 +131,7 @@ object ToolSettings {
         }
     }
 
-    private fun prefs(context: Context): SharedPreferences {
+    private fun store(context: Context): SharedPreferences {
         init(context)
         return prefs
     }
@@ -141,12 +141,12 @@ object ToolSettings {
     }
 
     private fun <T> read(context: Context, key: String, ser: kotlinx.serialization.KSerializer<T>, default: T): T {
-        val raw = prefs(context).getString(key, null) ?: return default
+        val raw = store(context).getString(key, null) ?: return default
         return runCatching { json.decodeFromString(ser, raw) }.getOrDefault(default)
     }
 
     private fun <T> write(context: Context, key: String, ser: kotlinx.serialization.KSerializer<T>, value: T) {
-        runCatching { prefs(context).edit().putString(key, json.encodeToString(ser, value)).apply() }
+        runCatching { store(context).edit().putString(key, json.encodeToString(ser, value)).apply() }
         bump()
     }
 
@@ -236,41 +236,41 @@ object ToolSettings {
     fun profiles(context: Context): List<Profile> = readList(context, "profiles", Profile.serializer())
     fun saveProfiles(context: Context, list: List<Profile>) = writeList(context, "profiles", Profile.serializer(), list)
 
-    fun activeProfileId(context: Context): String = prefs(context).getString("active_profile", "") ?: ""
+    fun activeProfileId(context: Context): String = store(context).getString("active_profile", "") ?: ""
     fun setActiveProfileId(context: Context, id: String) {
-        prefs(context).edit().putString("active_profile", id).apply()
+        store(context).edit().putString("active_profile", id).apply()
         bump()
     }
 
     // ---------- Per-server lock ----------
 
     fun lockedServers(context: Context): Set<Long> =
-        (prefs(context).getString("locked_servers", "") ?: "")
+        (store(context).getString("locked_servers", "") ?: "")
             .split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
 
     fun setServerLocked(context: Context, serverId: Long, locked: Boolean) {
         val next = lockedServers(context).let { if (locked) it + serverId else it - serverId }
-        prefs(context).edit().putString("locked_servers", next.joinToString(",")).apply()
+        store(context).edit().putString("locked_servers", next.joinToString(",")).apply()
         bump()
     }
 
     // ---------- Cloudflare ----------
 
-    fun cloudflareToken(context: Context): String = CryptoManager.decrypt(prefs(context).getString("cf_token", "") ?: "")
+    fun cloudflareToken(context: Context): String = CryptoManager.decrypt(store(context).getString("cf_token", "") ?: "")
     fun setCloudflareToken(context: Context, token: String) {
-        prefs(context).edit().putString("cf_token", CryptoManager.encrypt(token.trim())).apply()
+        store(context).edit().putString("cf_token", CryptoManager.encrypt(token.trim())).apply()
         bump()
     }
 
     // ---------- Telegram ----------
 
     fun telegram(context: Context): TelegramConfig {
-        val raw = prefs(context).getString("telegram", null) ?: return TelegramConfig()
+        val raw = store(context).getString("telegram", null) ?: return TelegramConfig()
         return runCatching { json.decodeFromString(TelegramConfig.serializer(), raw) }.getOrDefault(TelegramConfig())
     }
 
     fun saveTelegram(context: Context, config: TelegramConfig) {
-        runCatching { prefs(context).edit().putString("telegram", json.encodeToString(TelegramConfig.serializer(), config)).apply() }
+        runCatching { store(context).edit().putString("telegram", json.encodeToString(TelegramConfig.serializer(), config)).apply() }
         bump()
     }
 

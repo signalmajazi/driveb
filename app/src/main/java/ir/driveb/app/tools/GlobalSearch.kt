@@ -44,7 +44,13 @@ object GlobalSearch {
                 val maxNodes = 600
                 while (queue.isNotEmpty() && visited < maxNodes) {
                     val (dir, depth) = queue.removeFirst()
-                    val items = runCatching { client.list(dir) }.getOrElse { continue }
+                    val items = try {
+                        client.list(dir)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        continue
+                    }
                     for (item in items) {
                         visited++
                         if (visited > maxNodes) break

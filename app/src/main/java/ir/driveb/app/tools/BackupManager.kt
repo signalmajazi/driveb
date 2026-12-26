@@ -101,15 +101,19 @@ object BackupManager {
                     val entry = ZipEntry(rel).apply {
                         if (file.modifiedAt > 0L) time = file.modifiedAt
                     }
-                    runCatching { zos.putNextEntry(entry) }.onFailure { continue }
-                    try {
-                        val nonClosing = FilterOutputStream(zos) {
-                            override fun close() { flush() }
+                    val opened = runCatching { zos.putNextEntry(entry) }.isSuccess
+                    if (opened) {
+                        try {
+                            val nonClosing = object : FilterOutputStream(zos) {
+                                override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
+                                override fun close() { flush() }
+                            }
+                            client.download(file.path, nonClosing) {}
+                        } catch (e: Exception) {
+                            // Keep going with the remaining files even if one fails.
+                        } finally {
+                            runCatching { zos.closeEntry() }
                         }
-                        client.download(file.path, nonClosing) {}
-                        runCatching { zos.closeEntry() }
-                    } catch (e: Exception) {
-                        runCatching { zos.closeEntry() }
                     }
                 }
             }

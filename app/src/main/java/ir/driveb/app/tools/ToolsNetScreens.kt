@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun NetToolsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var target by remember { mutableStateOf("") }
     var output by remember { mutableStateOf("") }
@@ -151,7 +152,7 @@ fun NetToolsScreen(onBack: () -> Unit) {
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clickable {
                             copyFromTools(
-                                LocalContext.current,
+                                context,
                                 output,
                                 tr("Copied", "کپی شد")
                             )
@@ -181,11 +182,12 @@ fun CloudflareScreen(onBack: () -> Unit) {
         if (clean.isBlank() || busy) return
         busy = true
         message = label
+        val failedText = tr("Request failed", "درخواست ناموفق بود")
         scope.launch {
-            val result = runCatching {
+            val error = runCatching {
                 withContext(Dispatchers.IO) { block(clean) }
-            }
-            message = result.getOrElse { it.message ?: tr("Request failed", "درخواست ناموفق بود") }
+            }.exceptionOrNull()
+            message = error?.let { it.message ?: failedText }
             busy = false
         }
     }

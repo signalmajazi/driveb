@@ -256,10 +256,10 @@ object NetTools {
             val status = conn.responseCode
             val elapsed = System.currentTimeMillis() - started
             var certExpires = 0L
-            if (conn is HttpsURLConnection) {
+            val https = conn as? HttpsURLConnection
+            if (https != null) {
                 runCatching {
-                    val session = conn.session
-                    val cert = session?.peerCertificates?.firstOrNull() as? X509Certificate
+                    val cert = https.serverCertificates?.firstOrNull() as? X509Certificate
                     if (cert != null) certExpires = cert.notAfter.time
                 }
             }
