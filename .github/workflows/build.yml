@@ -79,3 +79,13 @@ jobs:
               gh release delete "$old" --yes --cleanup-tag 2>/dev/null || true
             fi
           done
+
+      - name: Report build errors
+        if: failure()
+        run: |
+          if [ -f build.log ]; then
+            grep -E "^e: |^w: .*error|^> Task .* FAILED|error:|What went wrong|Execution failed|Could not resolve|Unresolved reference|FAILURE:" build.log | head -30 | while IFS= read -r line; do
+              msg=$(printf '%s' "$line" | tr '\r\n' '  ' | cut -c1-600 | sed 's/%/%25/g')
+              echo "::error::$msg"
+            done
+          fi
