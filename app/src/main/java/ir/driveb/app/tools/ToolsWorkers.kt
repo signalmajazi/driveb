@@ -3,10 +3,12 @@ package ir.driveb.app.tools
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import ir.driveb.app.App
+import ir.driveb.app.i18n.tr
+import ir.driveb.app.i18n.trNumber
 import ir.driveb.app.vps.SshManager
 import ir.driveb.app.vps.VpsCommands
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +32,7 @@ object ToolsWorkers {
         runCatching {
             val wm = WorkManager.getInstance(app)
             fun <T : androidx.work.ListenableWorker> enqueue(name: String, clazz: Class<T>) {
-                val request = PeriodicWorkRequestBuilder<T>(15, TimeUnit.MINUTES)
+                val request = PeriodicWorkRequest.Builder(clazz, 15, TimeUnit.MINUTES)
                     .setInitialDelay(1, TimeUnit.MINUTES)
                     .build()
                 wm.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.UPDATE, request)
