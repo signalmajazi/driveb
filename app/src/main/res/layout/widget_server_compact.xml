@@ -1,20 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Default 4x3 widget layout: a light glass card with the server header, a
-     2x2 grid of CPU/RAM/disk/uptime tiles and the "updated at" footer.
-     Everything is sized so the whole card fits inside a 3-row widget, and the
-     footer is pinned to the bottom with a weighted View (android.widget.Space
-     is not allowed in RemoteViews). -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Default widget layout: a light glass card with the server header, a 2x2 grid
+     of CPU/RAM/disk/uptime tiles and the "updated at" footer.
+     Only classes annotated @RemoteView are allowed here (LinearLayout, TextView,
+     ImageView, ProgressBar, RelativeLayout...). Plain android.view.View and
+     android.widget.Space are NOT allowed and make the launcher show
+     "Couldn't load widget", so the footer is pinned with RelativeLayout instead
+     of a weighted spacer View. -->
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
-    android:orientation="vertical"
     android:padding="8dp">
 
     <LinearLayout
+        android:id="@+id/widget_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -72,12 +75,23 @@
             android:textColor="#0F766E"
             android:textSize="9.5sp"
             android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/widget_edit"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_marginStart="5dp"
+            android:background="@drawable/widget_edit_bg"
+            android:importantForAccessibility="no"
+            android:padding="6dp"
+            android:src="@drawable/ic_widget_edit" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/widget_message"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_below="@id/widget_header"
         android:layout_marginTop="6dp"
         android:lineSpacingExtra="2dp"
         android:maxLines="3"
@@ -89,12 +103,13 @@
         android:id="@+id/widget_metrics"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
+        android:layout_below="@id/widget_message"
         android:orientation="vertical">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
             android:orientation="horizontal">
 
             <LinearLayout
@@ -311,19 +326,25 @@
                     android:textColor="#0F2E2C"
                     android:textSize="12.5sp"
                     android:textStyle="bold" />
+
+                <ProgressBar
+                    android:id="@+id/widget_uptime_bar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="4dp"
+                    android:layout_marginTop="2dp"
+                    android:max="100"
+                    android:progressDrawable="@drawable/widget_progress_teal"
+                    android:visibility="invisible" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
 
     <TextView
         android:id="@+id/widget_footer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
         android:layout_marginTop="3dp"
         android:ellipsize="end"
         android:maxLines="1"
@@ -331,4 +352,4 @@
         android:text=""
         android:textColor="#3F6461"
         android:textSize="10sp" />
-</LinearLayout>
+</RelativeLayout>

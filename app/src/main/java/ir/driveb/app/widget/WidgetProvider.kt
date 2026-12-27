@@ -117,6 +117,21 @@ class WidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, pending)
 
+            // The pencil button always opens the configuration screen so the server
+            // shown by an already-placed widget can be changed without removing it.
+            val editIntent = Intent(context, WidgetConfigActivity::class.java).apply {
+                action = AppWidgetManager.ACTION_APPWIDGET_CONFIGURE
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            }
+            val editPending = PendingIntent.getActivity(
+                context,
+                widgetId + 100_000,
+                editIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_edit, editPending)
+
             views.setTextViewText(R.id.widget_cpu_label, tr("CPU", "پردازنده"))
             views.setTextViewText(R.id.widget_ram_label, tr("RAM", "رم"))
             views.setTextViewText(R.id.widget_disk_label, tr("Disk", "دیسک"))
@@ -128,7 +143,10 @@ class WidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_subtitle, tr("Choose a server", "یک سرور انتخاب کنید"))
                     views.setTextViewText(
                         R.id.widget_message,
-                        tr("Tap to pick which server this widget shows", "برای انتخاب سروری که این ابزارک نشان دهد بزنید")
+                        tr(
+                            "Tap here or the pencil icon to pick which server this widget shows",
+                            "برای انتخاب سروری که این ابزارک نشان دهد، روی این متن یا آیکون مداد بزنید"
+                        )
                     )
                     views.setViewVisibility(R.id.widget_status, View.GONE)
                     views.setViewVisibility(R.id.widget_metrics, View.GONE)
@@ -139,7 +157,10 @@ class WidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_subtitle, tr("Waiting for data", "در انتظار داده"))
                     views.setTextViewText(
                         R.id.widget_message,
-                        tr("Open the server panel once to load the stats", "یک بار پنل سرور را باز کنید تا آمار بارگذاری شود")
+                        tr(
+                            "Open the server panel once to load the stats. The pencil icon changes the server.",
+                            "یک بار پنل سرور را باز کنید تا آمار بارگذاری شود. آیکون مداد سرور ابزارک را عوض می‌کند."
+                        )
                     )
                     views.setViewVisibility(R.id.widget_status, View.GONE)
                     views.setViewVisibility(R.id.widget_metrics, View.GONE)
@@ -150,7 +171,10 @@ class WidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_subtitle, tr("Server is unreachable", "سرور در دسترس نیست"))
                     views.setTextViewText(
                         R.id.widget_message,
-                        tr("Last check failed. Tap to open the server panel.", "آخرین بررسی ناموفق بود. برای باز کردن پنل سرور بزنید.")
+                        tr(
+                            "Last check failed. Tap to open the server panel, or the pencil icon to change the server.",
+                            "آخرین بررسی ناموفق بود. برای باز کردن پنل سرور بزنید یا با آیکون مداد سرور را عوض کنید."
+                        )
                     )
                     views.setViewVisibility(R.id.widget_status, View.VISIBLE)
                     views.setTextViewText(R.id.widget_status, tr("Offline", "آفلاین"))

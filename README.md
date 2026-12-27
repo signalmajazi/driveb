@@ -12,7 +12,7 @@
 
 آخرین نسخهٔ APK و AAB همیشه در بخش [Releases](https://github.com/signalmajazi/driveb/releases/latest) قرار دارد.
 
-آخرین نسخه: **DriveB 1.9.2**
+آخرین نسخه: **DriveB 1.9.3**
 
 ## قابلیت‌ها
 

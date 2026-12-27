@@ -38,6 +38,7 @@ import ir.driveb.app.model.ServerConfig
 import ir.driveb.app.tools.ServerChips
 import ir.driveb.app.tools.ToolGap
 import ir.driveb.app.tools.ToolSettings
+import ir.driveb.app.tools.ToolsWorkers
 import ir.driveb.app.ui.components.GradientButton
 import ir.driveb.app.ui.components.SoftButton
 import ir.driveb.app.ui.theme.DriveBTheme
@@ -77,6 +78,8 @@ class WidgetConfigActivity : ComponentActivity() {
                         onSelected = { serverId ->
                             ToolSettings.setWidgetServerId(this, widgetId, serverId)
                             WidgetProvider.updateAll(this)
+                            // Fetch fresh stats for the newly chosen server right away.
+                            runCatching { ToolsWorkers.refreshWidgetsNow(this) }
                             setResult(
                                 RESULT_OK,
                                 Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
@@ -113,8 +116,8 @@ private fun WidgetConfigContent(
             )
             Text(
                 tr(
-                    "Choose which server this widget should show on your home screen. It shows CPU, RAM, disk and uptime, and tapping it opens the server panel.",
-                    "سروری را انتخاب کنید که این ابزارک روی صفحهٔ اصلی گوشی نشان دهد. CPU، رم، دیسک و مدت روشن‌بودن سرور را نمایش می‌دهد و با زدن روی آن، پنل سرور باز می‌شود."
+                    "Choose which server this widget should show on your home screen. It shows CPU, RAM, disk and uptime, and tapping it opens the server panel. You can change the server later with the pencil icon on the widget.",
+                    "سروری را انتخاب کنید که این ابزارک روی صفحهٔ اصلی گوشی نشان دهد. CPU، رم، دیسک و مدت روشن‌بودن سرور را نمایش می‌دهد و با زدن روی آن، پنل سرور باز می‌شود. بعداً هم با آیکون مداد روی ابزارک می‌توانید سرور آن را عوض کنید."
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

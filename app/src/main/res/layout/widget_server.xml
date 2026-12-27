@@ -1,15 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Larger variant of the widget for resized (tall/wide) placements.
+     Only @RemoteView classes are used: no android.view.View or Space, the footer
+     is pinned to the bottom with RelativeLayout. -->
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
-    android:orientation="vertical"
     android:padding="14dp">
 
     <LinearLayout
+        android:id="@+id/widget_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -68,12 +72,23 @@
             android:textColor="#0F766E"
             android:textSize="10.5sp"
             android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/widget_edit"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/widget_edit_bg"
+            android:importantForAccessibility="no"
+            android:padding="8dp"
+            android:src="@drawable/ic_widget_edit" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/widget_message"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_below="@id/widget_header"
         android:layout_marginTop="10dp"
         android:lineSpacingExtra="3dp"
         android:maxLines="4"
@@ -81,23 +96,17 @@
         android:textColor="#33605C"
         android:textSize="12.5sp" />
 
-    <!-- Plain View is allowed in RemoteViews; android.widget.Space is not and
-         makes launchers fail with "Couldn't load widget". -->
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
-
     <LinearLayout
         android:id="@+id/widget_metrics"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_below="@id/widget_message"
         android:orientation="vertical">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:orientation="horizontal">
 
             <LinearLayout
@@ -125,6 +134,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="5dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
                         android:text="@string/widget_cpu_label"
                         android:textColor="#3F6461"
                         android:textSize="11sp" />
@@ -178,6 +189,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="5dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
                         android:text="@string/widget_ram_label"
                         android:textColor="#3F6461"
                         android:textSize="11sp" />
@@ -237,6 +250,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="5dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
                         android:text="@string/widget_disk_label"
                         android:textColor="#3F6461"
                         android:textSize="11sp" />
@@ -290,6 +305,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="5dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
                         android:text="@string/widget_uptime_label"
                         android:textColor="#3F6461"
                         android:textSize="11sp" />
@@ -306,6 +323,16 @@
                     android:textColor="#0F2E2C"
                     android:textSize="15sp"
                     android:textStyle="bold" />
+
+                <ProgressBar
+                    android:id="@+id/widget_uptime_bar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_marginTop="5dp"
+                    android:max="100"
+                    android:progressDrawable="@drawable/widget_progress_teal"
+                    android:visibility="invisible" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
@@ -314,6 +341,7 @@
         android:id="@+id/widget_footer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
         android:layout_marginTop="7dp"
         android:ellipsize="end"
         android:maxLines="1"
@@ -321,4 +349,4 @@
         android:text=""
         android:textColor="#3F6461"
         android:textSize="11sp" />
-</LinearLayout>
+</RelativeLayout>
