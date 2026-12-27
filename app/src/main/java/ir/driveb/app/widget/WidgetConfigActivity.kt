@@ -142,6 +142,14 @@ private fun WidgetConfigContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Text(
+                tr(
+                    "Tip: after placing it, drag the widget's edge to its full width — it automatically picks the readable layout for any size.",
+                    "نکته: بعد از قرار دادن روی صفحه، لبهٔ ابزارک را بکشید تا تمام‌عرض شود؛ چیدمان متناسب با هر اندازه خودکار انتخاب می‌شود."
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

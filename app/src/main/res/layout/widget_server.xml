@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="14dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -15,11 +15,11 @@
 
         <ImageView
             android:id="@+id/widget_icon"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
             android:background="@drawable/widget_icon_bg"
             android:importantForAccessibility="no"
-            android:padding="6dp"
+            android:padding="7dp"
             android:src="@drawable/ic_widget_server" />
 
         <LinearLayout
@@ -37,18 +37,19 @@
                 android:maxLines="1"
                 android:text="DriveB"
                 android:textColor="#0F2E2C"
-                android:textSize="15sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/widget_subtitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text=""
                 android:textColor="#3F6461"
-                android:textSize="11sp" />
+                android:textSize="11.5sp" />
         </LinearLayout>
 
         <TextView
@@ -59,13 +60,13 @@
             android:background="@drawable/widget_status_bg"
             android:ellipsize="end"
             android:maxLines="1"
-            android:paddingStart="8dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="3dp"
+            android:paddingStart="10dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="4dp"
             android:text=""
             android:textColor="#0F766E"
-            android:textSize="10sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -73,12 +74,17 @@
         android:id="@+id/widget_message"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:lineSpacingExtra="2dp"
-        android:maxLines="3"
+        android:layout_marginTop="10dp"
+        android:lineSpacingExtra="3dp"
+        android:maxLines="4"
         android:text=""
         android:textColor="#33605C"
-        android:textSize="12sp" />
+        android:textSize="12.5sp" />
+
+    <Space
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
 
     <LinearLayout
         android:id="@+id/widget_metrics"
@@ -98,7 +104,7 @@
                 android:layout_weight="1"
                 android:background="@drawable/widget_tile_bg"
                 android:orientation="vertical"
-                android:padding="7dp">
+                android:padding="9dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -107,8 +113,8 @@
                     android:orientation="horizontal">
 
                     <ImageView
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_widget_cpu" />
 
@@ -116,28 +122,30 @@
                         android:id="@+id/widget_cpu_label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="5dp"
                         android:text="@string/widget_cpu_label"
                         android:textColor="#3F6461"
-                        android:textSize="10sp" />
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/widget_cpu_value"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="—"
                     android:textColor="#0F2E2C"
-                    android:textSize="15sp"
+                    android:textSize="17sp"
                     android:textStyle="bold" />
 
                 <ProgressBar
                     android:id="@+id/widget_cpu_bar"
                     style="?android:attr/progressBarStyleHorizontal"
                     android:layout_width="match_parent"
-                    android:layout_height="4dp"
-                    android:layout_marginTop="4dp"
+                    android:layout_height="5dp"
+                    android:layout_marginTop="5dp"
                     android:max="100"
                     android:progressDrawable="@drawable/widget_progress_teal" />
             </LinearLayout>
@@ -145,11 +153,11 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="7dp"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_tile_bg"
                 android:orientation="vertical"
-                android:padding="7dp">
+                android:padding="9dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -158,8 +166,8 @@
                     android:orientation="horizontal">
 
                     <ImageView
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_widget_ram" />
 
@@ -167,28 +175,30 @@
                         android:id="@+id/widget_ram_label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="5dp"
                         android:text="@string/widget_ram_label"
                         android:textColor="#3F6461"
-                        android:textSize="10sp" />
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/widget_ram_value"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="—"
                     android:textColor="#0F2E2C"
-                    android:textSize="15sp"
+                    android:textSize="17sp"
                     android:textStyle="bold" />
 
                 <ProgressBar
                     android:id="@+id/widget_ram_bar"
                     style="?android:attr/progressBarStyleHorizontal"
                     android:layout_width="match_parent"
-                    android:layout_height="4dp"
-                    android:layout_marginTop="4dp"
+                    android:layout_height="5dp"
+                    android:layout_marginTop="5dp"
                     android:max="100"
                     android:progressDrawable="@drawable/widget_progress_blue" />
             </LinearLayout>
@@ -197,7 +207,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
             android:orientation="horizontal">
 
             <LinearLayout
@@ -206,7 +216,7 @@
                 android:layout_weight="1"
                 android:background="@drawable/widget_tile_bg"
                 android:orientation="vertical"
-                android:padding="7dp">
+                android:padding="9dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -215,8 +225,8 @@
                     android:orientation="horizontal">
 
                     <ImageView
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_widget_disk" />
 
@@ -224,28 +234,30 @@
                         android:id="@+id/widget_disk_label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="5dp"
                         android:text="@string/widget_disk_label"
                         android:textColor="#3F6461"
-                        android:textSize="10sp" />
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/widget_disk_value"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="—"
                     android:textColor="#0F2E2C"
-                    android:textSize="15sp"
+                    android:textSize="17sp"
                     android:textStyle="bold" />
 
                 <ProgressBar
                     android:id="@+id/widget_disk_bar"
                     style="?android:attr/progressBarStyleHorizontal"
                     android:layout_width="match_parent"
-                    android:layout_height="4dp"
-                    android:layout_marginTop="4dp"
+                    android:layout_height="5dp"
+                    android:layout_marginTop="5dp"
                     android:max="100"
                     android:progressDrawable="@drawable/widget_progress_amber" />
             </LinearLayout>
@@ -253,11 +265,11 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="7dp"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_tile_bg"
                 android:orientation="vertical"
-                android:padding="7dp">
+                android:padding="9dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -266,8 +278,8 @@
                     android:orientation="horizontal">
 
                     <ImageView
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_widget_clock" />
 
@@ -275,10 +287,10 @@
                         android:id="@+id/widget_uptime_label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="5dp"
                         android:text="@string/widget_uptime_label"
                         android:textColor="#3F6461"
-                        android:textSize="10sp" />
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <TextView
@@ -290,7 +302,7 @@
                     android:maxLines="1"
                     android:text="—"
                     android:textColor="#0F2E2C"
-                    android:textSize="13sp"
+                    android:textSize="15sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
@@ -300,10 +312,11 @@
         android:id="@+id/widget_footer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="7dp"
         android:ellipsize="end"
         android:maxLines="1"
+        android:singleLine="true"
         android:text=""
-        android:textColor="#5E8582"
-        android:textSize="10sp" />
+        android:textColor="#3F6461"
+        android:textSize="11sp" />
 </LinearLayout>

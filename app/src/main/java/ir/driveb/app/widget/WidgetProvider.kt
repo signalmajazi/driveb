@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import ir.driveb.app.MainActivity
@@ -34,6 +35,17 @@ class WidgetProvider : AppWidgetProvider() {
         runCatching { ToolsWorkers.refreshWidgetsNow(context) }
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        // The launcher calls this whenever the user resizes the widget: pick the
+        // compact or the regular layout for the new height so nothing gets clipped.
+        runCatching { appWidgetManager.updateAppWidget(appWidgetId, build(context, appWidgetId)) }
+    }
+
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         for (id in appWidgetIds) {
             runCatching { ToolSettings.removeWidget(context, id) }
@@ -46,6 +58,10 @@ class WidgetProvider : AppWidgetProvider() {
 
     companion object {
         private const val FRESH_WINDOW_MS = 2 * 60 * 60 * 1000L
+        /** Below this height the compact layout is used so the footer stays visible. */
+        private const val COMPACT_MAX_HEIGHT_DP = 205
+        /** Below this width the compact tiles read better too. */
+        private const val COMPACT_MAX_WIDTH_DP = 215
         private val ONLINE_COLOR = Color.parseColor("#0F766E")
         private val OFFLINE_COLOR = Color.parseColor("#B91C1C")
         private val STALE_COLOR = Color.parseColor("#B45309")
@@ -69,7 +85,14 @@ class WidgetProvider : AppWidgetProvider() {
         }
 
         private fun build(context: Context, widgetId: Int): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.widget_server)
+            val useCompact = runCatching {
+                val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
+                val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+                val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+                (height in 1..COMPACT_MAX_HEIGHT_DP) || (width in 1..COMPACT_MAX_WIDTH_DP)
+            }.getOrDefault(false)
+            val layout = if (useCompact) R.layout.widget_server_compact else R.layout.widget_server
+            val views = RemoteViews(context.packageName, layout)
             val serverId = runCatching { ToolSettings.widgetServerId(context, widgetId) }.getOrDefault(0L)
             val snapshot = if (serverId > 0L) runCatching { ToolSettings.statsFor(context, serverId) }.getOrNull() else null
 
