@@ -71,8 +71,8 @@ jobs:
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" dist/DriveB.apk dist/DriveB.aab \
             --target "$GITHUB_SHA" \
-            --title "DriveB 1.8.0 (build ${GITHUB_RUN_NUMBER})" \
-            --notes "فایل APK امضاشده و AAB نسخه DriveB 1.8.0 — build ${GITHUB_RUN_NUMBER} — versionCode $((1000 + GITHUB_RUN_NUMBER)) — ابزارک آمار سرور روی صفحه اصلی (CPU، رم، دیسک و آپ‌تایم هر سرور با انتخاب کاربر و باز شدن پنل با ضربه)، اتصال cPanel و WHM با توکن API (دامنه‌ها، ایمیل‌ها، دیتابیس‌ها و مدیریت حساب‌ها)، مشتریان و اشتراک‌ها با یادآور انقضا و خروجی CSV، داشبورد سلامت چندسروره، تب‌های پورت‌های باز و ترافیک زندهٔ شبکه در پنل سرور، ارسال فایل از برنامه‌های دیگر به DriveB، کارت «امروز» در صفحه اصلی، اتصال سریع بالای صفحه اصلی، اصلاح دکمهٔ برگشت ابزارها و کامل‌تر شدن ترجمه‌های انگلیسی" \
+            --title "DriveB 1.9.0 (build ${GITHUB_RUN_NUMBER})" \
+            --notes "فایل APK امضاشده و AAB نسخه DriveB 1.9.0 — build ${GITHUB_RUN_NUMBER} — versionCode $((1000 + GITHUB_RUN_NUMBER)) — ابزارک شیشه‌ای گرافیکی با چهار کاشی CPU، رم، دیسک و آپ‌تایم و نشان وضعیت آنلاین، ربات هشدار بله در کنار تلگرام، نمایش حافظهٔ سرور فقط در کارت سرور صفحه اصلی و حذف آن از تنظیمات، تنظیمات سبک‌تر و مرتب‌تر" \
             --latest
           gh release list --limit 100 --json tagName -q '.[].tagName' | while read -r old; do
             if [ -n "$old" ] && [ "$old" != "$TAG" ]; then

@@ -42,7 +42,6 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Translate
 import ir.driveb.app.ui.components.AppAlertDialog as AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,7 +68,6 @@ import ir.driveb.app.App
 import ir.driveb.app.BuildConfig
 import ir.driveb.app.data.AppSettings
 import ir.driveb.app.data.PinHasher
-import ir.driveb.app.data.remote.ConnectionManager
 import ir.driveb.app.i18n.AppLanguage
 import ir.driveb.app.i18n.languageLabel
 import ir.driveb.app.i18n.tr
@@ -94,8 +92,6 @@ fun SettingsScreen() {
     val app = remember { context.applicationContext as App }
     val scope = rememberCoroutineScope()
     val settings by app.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
-    val servers by app.serverRepository.servers.collectAsStateWithLifecycle(initialValue = emptyList())
-    val connections by ConnectionManager.stats.collectAsStateWithLifecycle(initialValue = emptyMap())
 
     // Keep the exact same authenticator set as the lock screen prompt.
     val biometricAvailable = BiometricManager.from(context).canAuthenticate(
@@ -210,16 +206,6 @@ fun SettingsScreen() {
         }
         usedBytes = stats.first
         savedFiles = stats.second
-    }
-
-    // A connected server that reports filesystem capacity is shown in the storage card;
-    // when none is connected the internal app storage is shown instead.
-    val storageConnection = connections.values.firstOrNull {
-        it.info.storageTotal != null && it.info.storageFree != null && it.info.storageTotal > 0L
-    }
-    val storageServerName = storageConnection?.let { conn ->
-        servers.firstOrNull { it.id == conn.serverId }?.let { it.name.ifBlank { it.host } }
-            ?: tr("Connected server", "سرور متصل")
     }
 
     Column(
@@ -556,91 +542,29 @@ fun SettingsScreen() {
                 }
             }
 
-            // ---------- Storage: connected server first, internal storage as fallback ----------
+            // ---------- App storage (server storage lives on the home screen card) ----------
             SectionCard(padding = 14) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TintedIconBox(icon = Icons.Rounded.Storage, size = 34, iconSize = 18)
                     Spacer(Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (storageConnection != null) {
-                                tr("Server storage", "حافظه سرور")
-                            } else {
-                                tr("App storage", "حافظه داخلی برنامه")
-                            },
+                            text = tr("App storage", "حافظه داخلی برنامه"),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = if (storageConnection != null) {
-                                "${storageServerName} • ${Format.size(storageConnection.info.storageTotal ?: 0L)}"
-                            } else {
-                                downloadDir.absolutePath.removePrefix("/storage/emulated/0/")
-                            },
+                            text = downloadDir.absolutePath.removePrefix("/storage/emulated/0/"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (storageConnection != null) {
-                        Surface(
-                            onClick = { ConnectionManager.refreshStats(storageConnection.serverId) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(
-                                    Icons.Rounded.Refresh,
-                                    contentDescription = tr("Refresh storage", "به‌روزرسانی حافظه"),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
                 }
-                if (storageConnection != null) {
-                    val total = storageConnection.info.storageTotal ?: 0L
-                    val free = storageConnection.info.storageFree ?: 0L
-                    val used = (total - free).coerceAtLeast(0L)
-                    val ratio = if (total > 0L) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
-                    Spacer(Modifier.height(10.dp))
-                    LinearProgressIndicator(
-                        progress = { ratio },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(7.dp),
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    CompactValueRow(tr("Used", "استفاده‌شده"), Format.size(used))
-                    CompactValueRow(tr("Free", "باقی‌مانده"), Format.size(free))
-                    CompactValueRow(tr("Total server space", "کل فضای سرور"), Format.size(total))
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        tr(
-                            "App storage: ${Format.size(usedBytes)} • $savedFiles files",
-                            "حافظه داخلی برنامه: ${Format.size(usedBytes)} • ${trNumber(savedFiles)} فایل"
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Spacer(Modifier.height(6.dp))
-                    CompactValueRow(tr("Saved files size", "حجم فایل‌های ذخیره‌شده"), Format.size(usedBytes))
-                    CompactValueRow(tr("File count", "تعداد فایل"), tr("$savedFiles items", "${trNumber(savedFiles)} مورد"))
-                    Text(
-                        tr(
-                            "Connect to a server to see its storage here.",
-                            "برای نمایش حافظه سرور، ابتدا به یک سرور متصل شوید."
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Spacer(Modifier.height(8.dp))
+                CompactValueRow(tr("Saved files size", "حجم فایل‌های ذخیره‌شده"), Format.size(usedBytes))
+                CompactValueRow(tr("File count", "تعداد فایل"), tr("$savedFiles items", "${trNumber(savedFiles)} مورد"))
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CompactButton(
