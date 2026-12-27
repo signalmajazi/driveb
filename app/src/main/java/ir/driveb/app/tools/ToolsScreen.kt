@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Terminal
@@ -44,6 +45,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,7 +63,7 @@ import ir.driveb.app.ui.theme.Teal
 
 enum class ToolsPage {
     HUB, VPS_PICKER, MONITORS, ALERTS, BACKUP, SYNC, AUTO_UPLOAD, FXP,
-    NET_TOOLS, CLOUDFLARE, GLOBAL_SEARCH, DIFF, CRYPTO, QR, TOTP,
+    NET_TOOLS, SITE_REPORT, CLOUDFLARE, GLOBAL_SEARCH, DIFF, CRYPTO, QR, TOTP,
     PROFILES, LOCKED_SERVERS, ENCRYPTED_BACKUP, INTEGRATIONS
 }
 
@@ -69,12 +72,16 @@ fun ToolsScreen(
     onOpenVps: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var page by remember { mutableStateOf(ToolsPage.HUB) }
+    // Saved, so switching tab, locking the app or process recreation never throws the
+    // user back to the tools hub.
+    var page by rememberSaveable { mutableStateOf(ToolsPage.HUB) }
+    val toolStateHolder = rememberSaveableStateHolder()
     val context = LocalContext.current
     val app = context.applicationContext as App
     val servers by app.serverRepository.servers.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Box(modifier = modifier.fillMaxSize()) {
+        toolStateHolder.SaveableStateProvider(page.name) {
         when (page) {
             ToolsPage.HUB -> ToolsHub(
                 onOpen = { page = it }
@@ -91,6 +98,7 @@ fun ToolsScreen(
             ToolsPage.AUTO_UPLOAD -> AutoUploadScreen(servers = servers, onBack = { page = ToolsPage.HUB })
             ToolsPage.FXP -> FxpScreen(servers = servers, onBack = { page = ToolsPage.HUB })
             ToolsPage.NET_TOOLS -> NetToolsScreen(onBack = { page = ToolsPage.HUB })
+            ToolsPage.SITE_REPORT -> SiteReportScreen(servers = servers, onBack = { page = ToolsPage.HUB })
             ToolsPage.CLOUDFLARE -> CloudflareScreen(onBack = { page = ToolsPage.HUB })
             ToolsPage.GLOBAL_SEARCH -> GlobalSearchScreen(servers = servers, onBack = { page = ToolsPage.HUB })
             ToolsPage.DIFF -> DiffScreen(onBack = { page = ToolsPage.HUB })
@@ -101,6 +109,7 @@ fun ToolsScreen(
             ToolsPage.LOCKED_SERVERS -> LockedServersScreen(servers = servers, onBack = { page = ToolsPage.HUB })
             ToolsPage.ENCRYPTED_BACKUP -> EncryptedBackupScreen(onBack = { page = ToolsPage.HUB })
             ToolsPage.INTEGRATIONS -> IntegrationsScreen(onBack = { page = ToolsPage.HUB })
+        }
         }
     }
 }
@@ -184,6 +193,16 @@ private fun ToolsHub(onOpen: (ToolsPage) -> Unit) {
                     title = tr("DNS, Ping, HTTP, WHOIS, IP & SSL", "DNS، Ping، HTTP، WHOIS، IP و SSL"),
                     subtitle = tr("Quick network diagnostics from your phone", "تشخیص سریع شبکه از روی گوشی"),
                     onClick = { onOpen(ToolsPage.NET_TOOLS) }
+                )
+                HubDivider()
+                HubRow(
+                    icon = Icons.Rounded.Language,
+                    title = tr("Website status", "وضعیت وب‌سایت"),
+                    subtitle = tr(
+                        "Status, speed, redirects, SSL expiry and security headers",
+                        "وضعیت، سرعت، ریدایرکت‌ها، انقضای SSL و هدرهای امنیتی"
+                    ),
+                    onClick = { onOpen(ToolsPage.SITE_REPORT) }
                 )
                 HubDivider()
                 HubRow(

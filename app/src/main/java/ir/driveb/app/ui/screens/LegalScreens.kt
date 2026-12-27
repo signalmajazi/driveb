@@ -1,6 +1,8 @@
 package ir.driveb.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,15 +13,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.QuestionAnswer
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.rounded.TipsAndUpdates
+import androidx.compose.material.icons.rounded.Update
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +43,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
@@ -58,7 +74,7 @@ private fun LegalPage(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Rounded.ArrowBack, contentDescription = tr("Back", "بازگشت"))
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Back", "بازگشت"))
             }
             TintedIconBox(icon = icon, size = 44, iconSize = 24)
             Spacer(Modifier.width(10.dp))
@@ -86,30 +102,53 @@ private fun Paragraph(text: String) {
 
 /** A titled block of text used across the legal pages. */
 @Composable
-private fun LegalSection(title: String, body: String) {
+private fun LegalSection(
+    title: String,
+    body: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
+) {
     SectionCard {
-        SectionTitle(title)
-        Spacer(Modifier.height(8.dp))
+        SectionHeader(title = title, icon = icon)
+        Spacer(Modifier.height(10.dp))
         Paragraph(body)
     }
 }
 
-/** Bullet list section: each item is rendered on its own line with a small dot. */
 @Composable
-private fun BulletSection(title: String, items: List<String>) {
+private fun SectionHeader(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector?) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            TintedIconBox(icon = icon, size = 30, iconSize = 17)
+            Spacer(Modifier.width(10.dp))
+        }
+        SectionTitle(title, modifier = Modifier.weight(1f))
+    }
+}
+
+/** Bullet list section: each item is rendered on its own line with a clean vector dot. */
+@Composable
+private fun BulletSection(
+    title: String,
+    items: List<String>,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
+) {
     SectionCard {
-        SectionTitle(title)
-        Spacer(Modifier.height(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionHeader(title = title, icon = icon)
+        Spacer(Modifier.height(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items.forEach { item ->
                 Row(verticalAlignment = Alignment.Top) {
-                    Text(
-                        "•",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 7.dp)
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(10.dp))
                     Text(
                         item,
                         style = MaterialTheme.typography.bodyMedium,
@@ -147,6 +186,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
 
         LegalSection(
             title = tr("Summary", "خلاصه"),
+            icon = Icons.Rounded.PrivacyTip,
             body = tr(
                 "DriveB is a file and server manager that works entirely on your device. " +
                     "The app has no user account, does not send any information to our servers or to third parties, " +
@@ -159,6 +199,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
 
         BulletSection(
             title = tr("Data stored on your device", "اطلاعاتی که ذخیره می‌شود"),
+            icon = Icons.Rounded.Storage,
             items = listOf(
                 tr(
                     "Server details (name, host, port, username, password and private key) are kept only on this device, in the app's private storage.",
@@ -189,6 +230,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
 
         LegalSection(
             title = tr("Server connections and links", "اتصال به سرورها و لینک‌ها"),
+            icon = Icons.Rounded.WifiTethering,
             body = tr(
                 "When you add a server or a direct link, the app connects to that address only to perform the action you requested " +
                     "(browsing, uploading, downloading or uploading from a URL). FTP/FTPS/SFTP/WebDAV connections are made directly " +
@@ -202,6 +244,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
 
         BulletSection(
             title = tr("App permissions", "مجوزهای برنامه"),
+            icon = Icons.Rounded.VerifiedUser,
             items = listOf(
                 tr(
                     "Internet: to connect to your servers and download from direct links.",
@@ -228,6 +271,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
 
         LegalSection(
             title = tr("No tracking, analytics or ads", "بدون ردیابی، تحلیل یا تبلیغات"),
+            icon = Icons.Rounded.Block,
             body = tr(
                 "DriveB contains no advertising SDK, no analytics library and no crash reporting service. " +
                     "The app does not create a device identifier, does not read the clipboard on its own, " +
@@ -240,6 +284,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
 
         LegalSection(
             title = tr("Data security", "امنیت داده‌ها"),
+            icon = Icons.Rounded.Security,
             body = tr(
                 "The app's backup is disabled at the operating-system level (allowBackup=false), so Android cloud backup does not copy your servers, PIN or vault. " +
                     "Sharing a file with another app is done only for the files you explicitly choose. " +
@@ -254,6 +299,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
 
         LegalSection(
             title = tr("Control and deleting data", "کنترل و حذف داده‌ها"),
+            icon = Icons.Rounded.DeleteSweep,
             body = tr(
                 "You can delete servers at any time, run the temporary-file cleanup from Settings, " +
                     "or uninstall the app to remove all stored data from the phone. " +
@@ -266,6 +312,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
 
         LegalSection(
             title = tr("Changes to this policy", "تغییرات سیاست"),
+            icon = Icons.Rounded.Update,
             body = tr(
                 "If a new feature requires a change to this policy, the updated text is published on this same page " +
                     "together with the app update.",
@@ -273,21 +320,6 @@ fun PrivacyScreen(onBack: () -> Unit) {
                     "همراه با به‌روزرسانی برنامه داخل همین صفحه منتشر می‌شود."
             )
         )
-
-        SectionCard {
-            SectionTitle(tr("Contact", "ارتباط با ما"))
-            Spacer(Modifier.height(8.dp))
-            Paragraph(
-                tr(
-                    "Questions about privacy or this policy can be sent to the support email address below.",
-                    "سؤال‌ها درباره حریم خصوصی یا این سیاست را می‌توانید به آدرس ایمیل پشتیبانی زیر بفرستید."
-                )
-            )
-            Spacer(Modifier.height(10.dp))
-            EmailBox()
-            Spacer(Modifier.height(8.dp))
-            EmailButton()
-        }
     }
 }
 
@@ -334,7 +366,7 @@ fun SupportScreen(
         onBack = onBack
     ) {
         SectionCard {
-            SectionTitle(tr("Support email", "ایمیل پشتیبانی"))
+            SectionHeader(tr("Support email", "ایمیل پشتیبانی"), Icons.Rounded.SupportAgent)
             Spacer(Modifier.height(10.dp))
             EmailBox()
             Spacer(Modifier.height(12.dp))
@@ -356,6 +388,7 @@ fun SupportScreen(
         }
         BulletSection(
             title = tr("Before you write", "پیش از ارسال پیام"),
+            icon = Icons.Rounded.TipsAndUpdates,
             items = listOf(
                 tr(
                     "Mention the app version (current version: ${BuildConfig.VERSION_NAME}).",
@@ -373,6 +406,7 @@ fun SupportScreen(
         )
         LegalSection(
             title = tr("Common questions", "سوال‌های پرتکرار"),
+            icon = Icons.Rounded.QuestionAnswer,
             body = tr(
                 "• Server does not connect: check the host, port (FTP 21, SFTP 22), protocol and whether the server allows the connection from this network.\n" +
                     "• Private key is rejected: paste the full key including the BEGIN/END lines, and set the passphrase if the key is encrypted.\n" +
@@ -386,6 +420,7 @@ fun SupportScreen(
         )
         LegalSection(
             title = tr("Response time", "زمان پاسخ‌گویی"),
+            icon = Icons.Rounded.Schedule,
             body = tr(
                 "Messages are usually reviewed at the first opportunity. For faster follow-up, choose a short, specific subject " +
                     "(for example \"SFTP connection error\" or \"New feature suggestion\").",
@@ -432,6 +467,7 @@ fun AboutScreen(onBack: () -> Unit) {
         }
         BulletSection(
             title = tr("Key features", "قابلیت‌های کلیدی"),
+            icon = Icons.Rounded.AutoAwesome,
             items = listOf(
                 tr(
                     "FTP, FTPS, SFTP and WebDAV with multiple servers and live connection stats",
@@ -471,26 +507,17 @@ fun AboutScreen(onBack: () -> Unit) {
                 )
             )
         )
-        LegalSection(
-            title = tr("Built with", "فناوری‌ها و کتابخانه‌ها"),
-            body = "Kotlin • Jetpack Compose (Material 3) • Room • DataStore • kotlinx.serialization • " +
-                "Apache Commons Net (FTP/FTPS) • JSch (SFTP) • Coil • AndroidX Biometric"
-        )
         SectionCard {
-            SectionTitle(tr("App information", "اطلاعات برنامه"))
+            SectionHeader(tr("App information", "اطلاعات برنامه"), Icons.Rounded.Info)
             Spacer(Modifier.height(8.dp))
             Paragraph(
                 tr(
                     "App name: DriveB\n" +
                         "Version: ${BuildConfig.VERSION_NAME}\n" +
-                        "Developer: signalmajazi team\n" +
-                        "Support: $SUPPORT_EMAIL\n" +
-                        "Project repository: github.com/signalmajazi/driveb",
+                        "Developer: signalmajazi team",
                     "نام برنامه: DriveB\n" +
                         "نسخه: ${BuildConfig.VERSION_NAME}\n" +
-                        "سازنده: تیم signalmajazi\n" +
-                        "پشتیبانی: $SUPPORT_EMAIL\n" +
-                        "مخزن پروژه: github.com/signalmajazi/driveb"
+                        "سازنده: تیم signalmajazi"
                 )
             )
             Spacer(Modifier.height(10.dp))

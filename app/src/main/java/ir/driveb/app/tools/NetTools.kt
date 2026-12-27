@@ -46,6 +46,26 @@ data class ProbeResult(
     val certExpiresAt: Long
 )
 
+data class SiteReport(
+    val ok: Boolean = false,
+    val status: Int = 0,
+    val finalUrl: String = "",
+    val totalMs: Long = 0L,
+    val redirects: List<String> = emptyList(),
+    val title: String = "",
+    val platform: String = "",
+    val server: String = "",
+    val contentType: String = "",
+    val contentLength: Long = -1L,
+    val gzip: Boolean = false,
+    val certDaysLeft: Long? = null,
+    val certIssuer: String = "",
+    val certExpiresAt: Long = 0L,
+    val headers: Map<String, String> = emptyMap(),
+    val missingHeaders: List<String> = emptyList(),
+    val error: String? = null
+)
+
 /** Network diagnostics and monitor probing helpers (runs blocking IO on Dispatchers.IO). */
 object NetTools {
 
@@ -274,4 +294,135 @@ object NetTools {
 
     fun formatCertDate(millis: Long): String =
         if (millis <= 0L) "—" else SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(millis))
+
+    private val SECURITY_HEADERS = listOf(
+        "Strict-Transport-Security",
+        "Content-Security-Policy",
+        "X-Frame-Options",
+        "X-Content-Type-Options",
+        "Referrer-Policy",
+        "Permissions-Policy"
+    )
+
+    /**
+     * Full website health report: HTTP status, timing, redirect chain, page title,
+     * detected platform, TLS expiry, compression and missing security headers.
+     */
+    suspend fun siteReport(rawUrl: String): SiteReport = withContext(Dispatchers.IO) {
+        var current = normalizeUrl(rawUrl)
+        if (current.isEmpty()) return@withContext SiteReport(error = "Invalid URL")
+        val started = System.currentTimeMillis()
+        val redirects = mutableListOf<String>()
+        var conn: HttpURLConnection? = null
+        try {
+            var hops = 0
+            var status = 0
+            while (hops < 6) {
+                conn?.disconnect()
+                val opened = (URL(current).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 15000
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", "DriveB/1.7 (Android)")
+                    setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+                    setRequestProperty("Accept-Encoding", "gzip")
+                }
+                conn = opened
+                status = opened.responseCode
+                if (status in 300..399 && hops < 5) {
+                    val location = opened.getHeaderField("Location")
+                    if (!location.isNullOrBlank()) {
+                        val next = URL(URL(current), location).toString()
+                        redirects += "$status → $next"
+                        current = next
+                        hops++
+                        continue
+                    }
+                }
+                break
+            }
+            val c = conn ?: return@withContext SiteReport(error = "No connection")
+            val elapsed = System.currentTimeMillis() - started
+            val encoding = c.getHeaderField("Content-Encoding").orEmpty()
+            val gzip = encoding.contains("gzip", ignoreCase = true)
+            val stream = if (status in 200..299) c.inputStream else c.errorStream
+            val body = runCatching {
+                if (stream == null) return@runCatching ""
+                val decoded: java.io.InputStream =
+                    if (gzip) java.util.zip.GZIPInputStream(stream) else stream
+                decoded.use { input ->
+                    val buf = ByteArray(24 * 1024)
+                    var total = 0
+                    while (total < buf.size) {
+                        val n = input.read(buf, total, buf.size - total)
+                        if (n < 0) break
+                        total += n
+                    }
+                    String(buf, 0, total, Charsets.UTF_8)
+                }
+            }.getOrDefault("")
+
+            val title = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+                .find(body)?.groupValues?.getOrNull(1)
+                ?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+            val generator = Regex(
+                "<meta[^>]+name\\s*=\\s*[\"']generator[\"'][^>]+content\\s*=\\s*[\"']([^\"']+)[\"']",
+                RegexOption.IGNORE_CASE
+            ).find(body)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            val platform = when {
+                generator.isNotBlank() -> generator
+                body.contains("/wp-content/") || body.contains("/wp-includes/") -> "WordPress"
+                body.contains("_next/static") || body.contains("__NEXT_DATA__") -> "Next.js"
+                body.contains("nuxt") || body.contains("__NUXT__") -> "Nuxt"
+                body.contains("csrf-token") && body.contains("laravel") -> "Laravel"
+                body.contains("Shopify") || body.contains("cdn.shopify.com") -> "Shopify"
+                else -> ""
+            }
+
+            val headers = linkedMapOf<String, String>()
+            SECURITY_HEADERS.forEach { name ->
+                headers[name] = c.getHeaderField(name).orEmpty()
+            }
+            val missing = SECURITY_HEADERS.filter { headers[it].isNullOrBlank() }
+
+            var certDays: Long? = null
+            var certIssuer = ""
+            var certExpires = 0L
+            val https = c as? HttpsURLConnection
+            if (https != null) {
+                runCatching {
+                    val cert = https.serverCertificates?.firstOrNull() as? X509Certificate
+                    if (cert != null) {
+                        certExpires = cert.notAfter.time
+                        certDays = (certExpires - System.currentTimeMillis()) / 86_400_000L
+                        certIssuer = cert.issuerDN?.name.orEmpty()
+                    }
+                }
+            }
+
+            SiteReport(
+                ok = status in 200..399,
+                status = status,
+                finalUrl = c.url.toString(),
+                totalMs = elapsed,
+                redirects = redirects,
+                title = title,
+                platform = platform,
+                server = c.getHeaderField("Server").orEmpty(),
+                contentType = c.contentType.orEmpty(),
+                contentLength = c.contentLengthLong,
+                gzip = gzip,
+                certDaysLeft = certDays,
+                certIssuer = certIssuer,
+                certExpiresAt = certExpires,
+                headers = headers,
+                missingHeaders = missing
+            )
+        } catch (e: Exception) {
+            SiteReport(error = e.message ?: e.javaClass.simpleName, totalMs = System.currentTimeMillis() - started)
+        } finally {
+            runCatching { conn?.disconnect() }
+        }
+    }
 }
