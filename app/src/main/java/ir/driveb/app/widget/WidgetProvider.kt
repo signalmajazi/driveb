@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.view.View
 import android.widget.RemoteViews
 import ir.driveb.app.MainActivity
@@ -21,8 +22,8 @@ import java.util.Locale
 
 /**
  * Home-screen widget that shows a compact resource snapshot (CPU, RAM, disk, uptime)
- * of one chosen server. Data comes from the cached snapshot written by the server
- * panel, the alert worker and the periodic stats worker.
+ * of one chosen server in a light glass-style card. Data comes from the cached snapshot
+ * written by the server panel, the alert worker and the periodic stats worker.
  */
 class WidgetProvider : AppWidgetProvider() {
 
@@ -44,6 +45,11 @@ class WidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        private const val FRESH_WINDOW_MS = 2 * 60 * 60 * 1000L
+        private val ONLINE_COLOR = Color.parseColor("#0F766E")
+        private val OFFLINE_COLOR = Color.parseColor("#B91C1C")
+        private val STALE_COLOR = Color.parseColor("#B45309")
+
         /** Re-renders every placed widget from the cached snapshots. */
         fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -86,6 +92,11 @@ class WidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, pending)
 
+            views.setTextViewText(R.id.widget_cpu_label, tr("CPU", "پردازنده"))
+            views.setTextViewText(R.id.widget_ram_label, tr("RAM", "رم"))
+            views.setTextViewText(R.id.widget_disk_label, tr("Disk", "دیسک"))
+            views.setTextViewText(R.id.widget_uptime_label, tr("Uptime", "آپ‌تایم"))
+
             when {
                 serverId <= 0L -> {
                     views.setTextViewText(R.id.widget_title, "DriveB")
@@ -94,6 +105,7 @@ class WidgetProvider : AppWidgetProvider() {
                         R.id.widget_message,
                         tr("Tap to pick which server this widget shows", "برای انتخاب سروری که این ابزارک نشان دهد بزنید")
                     )
+                    views.setViewVisibility(R.id.widget_status, View.GONE)
                     views.setViewVisibility(R.id.widget_metrics, View.GONE)
                     views.setTextViewText(R.id.widget_footer, "")
                 }
@@ -104,6 +116,7 @@ class WidgetProvider : AppWidgetProvider() {
                         R.id.widget_message,
                         tr("Open the server panel once to load the stats", "یک بار پنل سرور را باز کنید تا آمار بارگذاری شود")
                     )
+                    views.setViewVisibility(R.id.widget_status, View.GONE)
                     views.setViewVisibility(R.id.widget_metrics, View.GONE)
                     views.setTextViewText(R.id.widget_footer, "")
                 }
@@ -114,6 +127,9 @@ class WidgetProvider : AppWidgetProvider() {
                         R.id.widget_message,
                         tr("Last check failed. Tap to open the server panel.", "آخرین بررسی ناموفق بود. برای باز کردن پنل سرور بزنید.")
                     )
+                    views.setViewVisibility(R.id.widget_status, View.VISIBLE)
+                    views.setTextViewText(R.id.widget_status, tr("Offline", "آفلاین"))
+                    views.setTextColor(R.id.widget_status, OFFLINE_COLOR)
                     views.setViewVisibility(R.id.widget_metrics, View.GONE)
                     views.setTextViewText(R.id.widget_footer, updatedLabel(snapshot.updatedAt))
                 }
@@ -121,29 +137,35 @@ class WidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_title, snapshot.serverName.ifBlank { "DriveB" })
                     val subtitle = listOf(snapshot.hostname, snapshot.osName).filter { it.isNotBlank() }.joinToString(" • ")
                     views.setTextViewText(R.id.widget_subtitle, subtitle)
-                    views.setTextViewText(R.id.widget_message, "")
                     views.setViewVisibility(R.id.widget_message, View.GONE)
                     views.setViewVisibility(R.id.widget_metrics, View.VISIBLE)
+
+                    val fresh = snapshot.updatedAt > 0L && System.currentTimeMillis() - snapshot.updatedAt <= FRESH_WINDOW_MS
+                    views.setViewVisibility(R.id.widget_status, View.VISIBLE)
+                    views.setTextViewText(
+                        R.id.widget_status,
+                        if (fresh) tr("Live", "آنلاین") else tr("Old data", "دادهٔ قدیمی")
+                    )
+                    views.setTextColor(R.id.widget_status, if (fresh) ONLINE_COLOR else STALE_COLOR)
 
                     val cpu = snapshot.cpuPercent.coerceIn(0.0, 100.0).toInt()
                     val ram = (snapshot.memPercent * 100f).toInt().coerceIn(0, 100)
                     val disk = (snapshot.diskPercent * 100f).toInt().coerceIn(0, 100)
-                    views.setTextViewText(R.id.widget_cpu_text, tr("CPU $cpu%", "پردازنده ${trNumber(cpu)}٪"))
-                    views.setTextViewText(R.id.widget_ram_text, tr("RAM $ram%", "رم ${trNumber(ram)}٪"))
-                    views.setTextViewText(R.id.widget_disk_text, tr("Disk $disk%", "دیسک ${trNumber(disk)}٪"))
+                    views.setTextViewText(R.id.widget_cpu_value, percent(cpu))
+                    views.setTextViewText(R.id.widget_ram_value, percent(ram))
+                    views.setTextViewText(R.id.widget_disk_value, percent(disk))
                     views.setProgressBar(R.id.widget_cpu_bar, 100, cpu, false)
                     views.setProgressBar(R.id.widget_ram_bar, 100, ram, false)
                     views.setProgressBar(R.id.widget_disk_bar, 100, disk, false)
+                    views.setTextViewText(R.id.widget_uptime_value, uptimeShort(snapshot.uptimeSeconds))
 
-                    val footer = listOf(
-                        tr("Uptime ${uptime(snapshot.uptimeSeconds)}", "روشن ${uptime(snapshot.uptimeSeconds)}"),
-                        updatedLabel(snapshot.updatedAt)
-                    ).filter { it.isNotBlank() }.joinToString(" • ")
-                    views.setTextViewText(R.id.widget_footer, footer)
+                    views.setTextViewText(R.id.widget_footer, updatedLabel(snapshot.updatedAt))
                 }
             }
             return views
         }
+
+        private fun percent(value: Int): String = tr("$value%", "${trNumber(value)}٪")
 
         private fun hasData(s: ServerStatsSnapshot): Boolean =
             s.cpuPercent > 0.0 || s.memTotalKb > 0L || s.diskTotalKb > 0L || s.uptimeSeconds > 0L || s.load1 > 0.0
@@ -154,16 +176,17 @@ class WidgetProvider : AppWidgetProvider() {
             return tr("Updated $time", "به‌روزرسانی $time")
         }
 
-        private fun uptime(seconds: Long): String {
+        private fun uptimeShort(seconds: Long): String {
             if (seconds <= 0L) return "—"
             val d = seconds / 86400
             val h = (seconds % 86400) / 3600
             val m = (seconds % 3600) / 60
             return when {
-                d > 0L -> tr("${d}d ${h}h", "${trNumber(d)} روز ${trNumber(h)} ساعت")
-                h > 0L -> tr("${h}h ${m}m", "${trNumber(h)} ساعت ${trNumber(m)} دقیقه")
+                d > 0L -> tr("${d}d", "${trNumber(d)} روز")
+                h > 0L -> tr("${h}h", "${trNumber(h)} ساعت")
                 else -> tr("${m}m", "${trNumber(m)} دقیقه")
             }
         }
+
     }
 }

@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_label">DriveB server stats</string>
-    <string name="widget_description">CPU, RAM, disk and uptime of one of your servers on the home screen</string>
+    <string name="widget_description">Glassy live card with CPU, RAM, disk and uptime of one of your servers</string>
     <string name="share_label">Send to DriveB</string>
+    <string name="widget_cpu_label">CPU</string>
+    <string name="widget_ram_label">RAM</string>
+    <string name="widget_disk_label">Disk</string>
+    <string name="widget_uptime_label">Uptime</string>
 </resources>

@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_label">آمار سرور DriveB</string>
-    <string name="widget_description">CPU، رم، دیسک و آپ‌تایم یکی از سرورهای شما روی صفحهٔ اصلی</string>
+    <string name="widget_description">کارت شیشه‌ای زنده با CPU، رم، دیسک و آپ‌تایم یکی از سرورهای شما روی صفحهٔ اصلی</string>
     <string name="share_label">ارسال به DriveB</string>
+    <string name="widget_cpu_label">پردازنده</string>
+    <string name="widget_ram_label">رم</string>
+    <string name="widget_disk_label">دیسک</string>
+    <string name="widget_uptime_label">آپ‌تایم</string>
 </resources>
