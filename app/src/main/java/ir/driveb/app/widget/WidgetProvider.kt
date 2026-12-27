@@ -58,10 +58,10 @@ class WidgetProvider : AppWidgetProvider() {
 
     companion object {
         private const val FRESH_WINDOW_MS = 2 * 60 * 60 * 1000L
-        /** Below this height the compact layout is used so the footer stays visible. */
-        private const val COMPACT_MAX_HEIGHT_DP = 205
-        /** Below this width the compact tiles read better too. */
-        private const val COMPACT_MAX_WIDTH_DP = 215
+        /** Below this height the compact 4x3 layout is used so the footer stays visible. */
+        private const val COMPACT_MAX_HEIGHT_DP = 240
+        /** Below this width the regular tiles are too cramped, use the compact layout. */
+        private const val COMPACT_MAX_WIDTH_DP = 240
         private val ONLINE_COLOR = Color.parseColor("#0F766E")
         private val OFFLINE_COLOR = Color.parseColor("#B91C1C")
         private val STALE_COLOR = Color.parseColor("#B45309")
@@ -89,8 +89,10 @@ class WidgetProvider : AppWidgetProvider() {
                 val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
                 val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
                 val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-                (height in 1..COMPACT_MAX_HEIGHT_DP) || (width in 1..COMPACT_MAX_WIDTH_DP)
-            }.getOrDefault(false)
+                // Default to the compact layout: it always fits, while the regular
+                // layout needs about 230dp of height and must never be clipped.
+                height <= 0 || width <= 0 || height < COMPACT_MAX_HEIGHT_DP || width < COMPACT_MAX_WIDTH_DP
+            }.getOrDefault(true)
             val layout = if (useCompact) R.layout.widget_server_compact else R.layout.widget_server
             val views = RemoteViews(context.packageName, layout)
             val serverId = runCatching { ToolSettings.widgetServerId(context, widgetId) }.getOrDefault(0L)
