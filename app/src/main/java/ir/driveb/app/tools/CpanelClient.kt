@@ -1,5 +1,6 @@
 package ir.driveb.app.tools
 
+import ir.driveb.app.i18n.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
