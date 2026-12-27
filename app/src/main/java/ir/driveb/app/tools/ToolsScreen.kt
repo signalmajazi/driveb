@@ -310,8 +310,8 @@ private fun ToolsHub(onOpen: (ToolsPage) -> Unit) {
             HubCard {
                 HubRow(
                     icon = Icons.Rounded.Extension,
-                    title = tr("Telegram, S3 & Nextcloud", "تلگرام، S3 و Nextcloud"),
-                    subtitle = tr("Telegram alerts bot, S3/MinIO/B2/R2 storage and Nextcloud over WebDAV", "ربات هشدار تلگرام، فضای S3/MinIO/B2/R2 و Nextcloud با WebDAV"),
+                    title = tr("Telegram, Bale, S3 & Nextcloud", "تلگرام، بله، S3 و Nextcloud"),
+                    subtitle = tr("Telegram and Bale alert bots, S3/MinIO/B2/R2 storage and Nextcloud over WebDAV", "ربات هشدار تلگرام و بله، فضای S3/MinIO/B2/R2 و Nextcloud با WebDAV"),
                     onClick = { onOpen(ToolsPage.INTEGRATIONS) }
                 )
             }

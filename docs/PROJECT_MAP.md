@@ -19,9 +19,9 @@
 ## تب ابزارها (`tools/`)
 - `ToolsScreen.kt` — هاب ابزارها، `ToolsPage` و انتخاب سرور برای VPS.
 - `ToolsCommon.kt` — قالب صفحه `ToolsPage`، `ServerChips`، `OutputBlock`، اشتراک و کپی.
-- `ToolSettings.kt` — ذخیرهٔ محلی تنظیمات ابزارها: پایش‌ها، پروفایل‌ها، TOTP، فایل‌های ستاره/برچسب، تلگرام، قفل سرورها، توکن Cloudflare، پوشه‌های خروجی/پشتیبان.
+- `ToolSettings.kt` — ذخیرهٔ محلی تنظیمات ابزارها: پایش‌ها، پروفایل‌ها، TOTP، فایل‌های ستاره/برچسب، تلگرام و بله، قفل سرورها، توکن Cloudflare، پوشه‌های خروجی/پشتیبان.
 - `ToolsBackupScreens.kt` + `BackupManager.kt` — پشتیبان ZIP، همگام‌سازی دوطرفه، آپلود خودکار، انتقال سرور به سرور.
-- `ToolsMonitorScreens.kt` + `NetTools.kt` + `Notifications.kt` + `TelegramClient.kt` — پایش آپ‌تایم/SSL، هشدار منابع، ابزارهای شبکه، اعلان‌ها و تلگرام.
+- `ToolsMonitorScreens.kt` + `NetTools.kt` + `Notifications.kt` + `TelegramClient.kt` — پایش آپ‌تایم/SSL، هشدار منابع، ابزارهای شبکه، اعلان‌ها، تلگرام و بله. `BaleClient.kt` کلاینت ربات بله (tapi.bale.ai) است.
 - `ToolsNetScreens.kt` + `CloudflareClient.kt` — ابزارهای شبکه و کلادفلر.
 - `ToolsMoreScreens.kt` — جستجوی سراسری، مقایسه متن، رمزگذاری/رمزگشایی، QR، TOTP، پروفایل‌ها، قفل سرورها، پشتیبان رمزگذاری‌شده، یکپارچه‌سازی‌ها.
 - `TotpAndQr.kt` — TOTP، QR و Diff.

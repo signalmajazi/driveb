@@ -165,7 +165,7 @@ private fun BulletSection(
 fun PrivacyScreen(onBack: () -> Unit) {
     LegalPage(
         title = tr("Privacy", "حریم خصوصی"),
-        subtitle = tr("Last updated: December 2026 (Azar 1405)", "آخرین به‌روزرسانی: آذر ۱۴۰۵"),
+        subtitle = tr("Last updated: December 2026 (Dey 1405)", "آخرین به‌روزرسانی: دی ۱۴۰۵"),
         icon = Icons.Rounded.PrivacyTip,
         onBack = onBack
     ) {
@@ -179,7 +179,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(tr("December 2026 (Azar 1405)", "آذر ۱۴۰۵"), style = MaterialTheme.typography.titleSmall)
+                    Text(tr("December 2026 (Dey 1405)", "دی ۱۴۰۵"), style = MaterialTheme.typography.titleSmall)
                 }
             }
         }

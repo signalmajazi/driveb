@@ -239,7 +239,7 @@ fun AlertsScreen(servers: List<ServerConfig>, onBack: () -> Unit) {
     ToolsPage(
         title = tr("Server resource alerts", "هشدار منابع سرور"),
         onBack = onBack,
-        subtitle = tr("Checked every 15 minutes; alerts go to notifications and Telegram if enabled", "هر ۱۵ دقیقه بررسی می‌شود؛ هشدارها به اعلان و در صورت فعال بودن به تلگرام می‌رود")
+        subtitle = tr("Checked every 15 minutes; alerts go to notifications, Telegram or Bale if enabled", "هر ۱۵ دقیقه بررسی می‌شود؛ هشدارها به اعلان و در صورت فعال بودن به تلگرام یا بله می‌رود")
     ) {
         SectionCard {
             Text(tr("Add alert", "افزودن هشدار"), style = MaterialTheme.typography.titleSmall)

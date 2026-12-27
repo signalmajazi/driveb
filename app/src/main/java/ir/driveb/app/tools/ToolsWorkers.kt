@@ -326,8 +326,16 @@ class AutoUploadWorker(appContext: Context, params: WorkerParameters) : Coroutin
 
 private suspend fun sendTelegramIfEnabled(context: Context, text: String) {
     val tg = runCatching { ToolSettings.telegram(context) }.getOrNull() ?: return
-    if (!tg.notifyAlerts) return
-    val token = runCatching { ToolSettings.telegramToken(context) }.getOrNull().orEmpty()
-    if (token.isBlank() || tg.chatId.isBlank()) return
-    runCatching { TelegramClient.sendMessage(token, tg.chatId, text) }
+    if (tg.notifyAlerts) {
+        val token = runCatching { ToolSettings.telegramToken(context) }.getOrNull().orEmpty()
+        if (token.isNotBlank() && tg.chatId.isNotBlank()) {
+            runCatching { TelegramClient.sendMessage(token, tg.chatId, text) }
+        }
+    }
+    if (tg.notifyBale) {
+        val baleToken = runCatching { ToolSettings.baleToken(context) }.getOrNull().orEmpty()
+        if (baleToken.isNotBlank() && tg.baleChatId.isNotBlank()) {
+            runCatching { BaleClient.sendMessage(baleToken, tg.baleChatId, text) }
+        }
+    }
 }

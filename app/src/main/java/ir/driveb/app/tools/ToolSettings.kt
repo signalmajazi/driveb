@@ -106,7 +106,11 @@ data class Profile(val id: String, val name: String, val serverIds: List<Long> =
 data class TelegramConfig(
     val tokenEnc: String = "",
     val chatId: String = "",
-    val notifyAlerts: Boolean = false
+    val notifyAlerts: Boolean = false,
+    // Bale messenger (Telegram-compatible Bot API at tapi.bale.ai)
+    val baleTokenEnc: String = "",
+    val baleChatId: String = "",
+    val notifyBale: Boolean = false
 )
 
 @Serializable
@@ -353,6 +357,8 @@ object ToolSettings {
     }
 
     fun telegramToken(context: Context): String = CryptoManager.decrypt(telegram(context).tokenEnc)
+
+    fun baleToken(context: Context): String = CryptoManager.decrypt(telegram(context).baleTokenEnc)
 
     // ---------- Server stats cache (widget + health dashboard) ----------
 

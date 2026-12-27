@@ -930,41 +930,69 @@ private fun listBackups(context: android.content.Context): List<File> =
 fun IntegrationsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var token by remember { mutableStateOf(ToolSettings.telegramToken(context)) }
-    var config by remember { mutableStateOf(ToolSettings.telegram(context)) }
-    var chatId by remember { mutableStateOf(config.chatId) }
-    var notifyAlerts by remember { mutableStateOf(config.notifyAlerts) }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
 
-    fun save() {
+    var tgToken by remember { mutableStateOf(ToolSettings.telegramToken(context)) }
+    var tgChatId by remember { mutableStateOf(ToolSettings.telegram(context).chatId) }
+    var tgNotify by remember { mutableStateOf(ToolSettings.telegram(context).notifyAlerts) }
+    var tgBusy by remember { mutableStateOf(false) }
+    var tgMessage by remember { mutableStateOf<String?>(null) }
+
+    var baleToken by remember { mutableStateOf(ToolSettings.baleToken(context)) }
+    var baleChatId by remember { mutableStateOf(ToolSettings.telegram(context).baleChatId) }
+    var baleNotify by remember { mutableStateOf(ToolSettings.telegram(context).notifyBale) }
+    var baleBusy by remember { mutableStateOf(false) }
+    var baleMessage by remember { mutableStateOf<String?>(null) }
+
+    fun saveTelegram() {
         val next = ToolSettings.telegram(context).copy(
-            tokenEnc = if (token.isBlank()) "" else ToolSettings.encryptSecret(token.trim()),
-            chatId = chatId.trim(),
-            notifyAlerts = notifyAlerts
+            tokenEnc = if (tgToken.isBlank()) "" else ToolSettings.encryptSecret(tgToken.trim()),
+            chatId = tgChatId.trim(),
+            notifyAlerts = tgNotify
         )
         ToolSettings.saveTelegram(context, next)
-        config = next
-        message = tr("Telegram settings saved", "تنظیمات تلگرام ذخیره شد")
+        tgMessage = tr("Telegram settings saved", "تنظیمات تلگرام ذخیره شد")
     }
 
-    fun test() {
-        if (busy) return
-        busy = true
-        message = tr("Testing...", "در حال تست...")
+    fun testTelegram() {
+        if (tgBusy) return
+        tgBusy = true
+        tgMessage = tr("Testing...", "در حال تست...")
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { TelegramClient.test(token.trim(), chatId.trim()) }.getOrElse { it.message ?: "Error" }
+                runCatching { TelegramClient.test(tgToken.trim(), tgChatId.trim()) }.getOrElse { it.message ?: "Error" }
             }
-            message = result
-            busy = false
+            tgMessage = result
+            tgBusy = false
+        }
+    }
+
+    fun saveBale() {
+        val next = ToolSettings.telegram(context).copy(
+            baleTokenEnc = if (baleToken.isBlank()) "" else ToolSettings.encryptSecret(baleToken.trim()),
+            baleChatId = baleChatId.trim(),
+            notifyBale = baleNotify
+        )
+        ToolSettings.saveTelegram(context, next)
+        baleMessage = tr("Bale settings saved", "تنظیمات بله ذخیره شد")
+    }
+
+    fun testBale() {
+        if (baleBusy) return
+        baleBusy = true
+        baleMessage = tr("Testing...", "در حال تست...")
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { BaleClient.test(baleToken.trim(), baleChatId.trim()) }.getOrElse { it.message ?: "Error" }
+            }
+            baleMessage = result
+            baleBusy = false
         }
     }
 
     ToolsPage(
         title = tr("Integrations", "یکپارچه‌سازی‌ها"),
         onBack = onBack,
-        subtitle = tr("Telegram alerts, S3 storage and Nextcloud over WebDAV", "هشدار تلگرام، فضای S3 و Nextcloud با WebDAV")
+        subtitle = tr("Telegram and Bale alerts, S3 storage and Nextcloud over WebDAV", "هشدار تلگرام و بله، فضای S3 و Nextcloud با WebDAV")
     ) {
         SectionCard {
             Text(tr("Telegram alert bot", "ربات هشدار تلگرام"), style = MaterialTheme.typography.titleSmall)
@@ -976,39 +1004,91 @@ fun IntegrationsScreen(onBack: () -> Unit) {
             )
             ToolGap(8)
             AppTextField(
-                value = token,
-                onValueChange = { token = it },
+                value = tgToken,
+                onValueChange = { tgToken = it },
                 label = tr("Bot token", "توکن ربات"),
                 isPassword = true
             )
             ToolGap(8)
             AppTextField(
-                value = chatId,
-                onValueChange = { chatId = it },
+                value = tgChatId,
+                onValueChange = { tgChatId = it },
                 label = tr("Chat ID", "شناسه چت (Chat ID)")
             )
             ToolGap(4)
             SwitchRow(
                 title = tr("Send server alerts to Telegram", "ارسال هشدارهای سرور به تلگرام"),
                 subtitle = tr("Resource alerts and site downtime are sent to the bot", "هشدار منابع و قطعی سایت‌ها به ربات ارسال می‌شود"),
-                checked = notifyAlerts,
-                onCheckedChange = { notifyAlerts = it }
+                checked = tgNotify,
+                onCheckedChange = { tgNotify = it }
             )
             ToolGap(6)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SoftButton(
                     text = tr("Save", "ذخیره"),
-                    onClick = { save() },
+                    onClick = { saveTelegram() },
                     modifier = Modifier.weight(1f)
                 )
                 SoftButton(
-                    text = if (busy) tr("Testing...", "در حال تست...") else tr("Test", "تست"),
-                    onClick = { test() },
-                    enabled = !busy && token.isNotBlank() && chatId.isNotBlank(),
+                    text = if (tgBusy) tr("Testing...", "در حال تست...") else tr("Test", "تست"),
+                    onClick = { testTelegram() },
+                    enabled = !tgBusy && tgToken.isNotBlank() && tgChatId.isNotBlank(),
                     modifier = Modifier.weight(1f)
                 )
             }
-            message?.let {
+            tgMessage?.let {
+                ToolGap(8)
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        ToolGap(12)
+
+        SectionCard {
+            Text(tr("Bale alert bot", "ربات هشدار بله"), style = MaterialTheme.typography.titleSmall)
+            ToolGap(4)
+            Text(
+                tr(
+                    "Bale has a Telegram-compatible bot API. Create a bot with @BotFather in Bale, send it a message and enter its token and Chat ID here.",
+                    "بله هم API ربات سازگار با تلگرام دارد. در بله با @BotFather ربات بسازید، به آن پیام بدهید و توکن و Chat ID را اینجا وارد کنید."
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            ToolGap(8)
+            AppTextField(
+                value = baleToken,
+                onValueChange = { baleToken = it },
+                label = tr("Bale bot token", "توکن ربات بله"),
+                isPassword = true
+            )
+            ToolGap(8)
+            AppTextField(
+                value = baleChatId,
+                onValueChange = { baleChatId = it },
+                label = tr("Bale chat ID", "شناسه چت بله (Chat ID)")
+            )
+            ToolGap(4)
+            SwitchRow(
+                title = tr("Send server alerts to Bale", "ارسال هشدارهای سرور به بله"),
+                subtitle = tr("Resource alerts and site downtime are sent to the Bale bot", "هشدار منابع و قطعی سایت‌ها به ربات بله ارسال می‌شود"),
+                checked = baleNotify,
+                onCheckedChange = { baleNotify = it }
+            )
+            ToolGap(6)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SoftButton(
+                    text = tr("Save", "ذخیره"),
+                    onClick = { saveBale() },
+                    modifier = Modifier.weight(1f)
+                )
+                SoftButton(
+                    text = if (baleBusy) tr("Testing...", "در حال تست...") else tr("Test", "تست"),
+                    onClick = { testBale() },
+                    enabled = !baleBusy && baleToken.isNotBlank() && baleChatId.isNotBlank(),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            baleMessage?.let {
                 ToolGap(8)
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
