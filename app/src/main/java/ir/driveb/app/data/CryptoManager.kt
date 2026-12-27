@@ -65,29 +65,58 @@ object CryptoManager {
 }
 
 object PinHasher {
-    private const val ITERATIONS = 12000
+    // Legacy format (no version prefix) used 12,000 iterations. New hashes use a
+    // stronger work factor and store it alongside the salt so old hashes still verify.
+    private const val LEGACY_ITERATIONS = 12000
+    private const val ITERATIONS = 150000
     private const val KEY_LENGTH = 256
+    private const val VERSION_PREFIX = "v2"
+    private const val MIN_ITERATIONS = 1000
+    private const val MAX_ITERATIONS = 1_000_000
 
-    private fun derive(pin: String, salt: ByteArray): ByteArray {
+    private fun derive(pin: String, salt: ByteArray, iterations: Int): ByteArray {
         val factory = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, ITERATIONS, KEY_LENGTH)
+        val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, iterations, KEY_LENGTH)
         return factory.generateSecret(spec).encoded
     }
 
     fun hash(pin: String): String {
         val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
-        val derived = derive(pin, salt)
+        val derived = derive(pin, salt, ITERATIONS)
         val b64 = Base64.NO_WRAP
-        return Base64.encodeToString(salt, b64) + ":" + Base64.encodeToString(derived, b64)
+        return "$VERSION_PREFIX:$ITERATIONS:" +
+            Base64.encodeToString(salt, b64) + ":" +
+            Base64.encodeToString(derived, b64)
     }
 
+    /** True when the stored hash was created with the legacy (weaker) format. */
+    fun needsUpgrade(stored: String): Boolean =
+        stored.isNotBlank() && !stored.startsWith("$VERSION_PREFIX:")
+
     fun verify(pin: String, stored: String): Boolean {
-        if (stored.isBlank() || !stored.contains(":")) return false
+        if (stored.isBlank()) return false
         return try {
             val parts = stored.split(":")
-            val salt = Base64.decode(parts[0], Base64.NO_WRAP)
-            val expected = Base64.decode(parts[1], Base64.NO_WRAP)
-            val actual = derive(pin, salt)
+            val iterations: Int
+            val saltB64: String
+            val expectedB64: String
+            when {
+                parts.size == 4 && parts[0] == VERSION_PREFIX -> {
+                    iterations = (parts[1].toIntOrNull() ?: return false)
+                        .coerceIn(MIN_ITERATIONS, MAX_ITERATIONS)
+                    saltB64 = parts[2]
+                    expectedB64 = parts[3]
+                }
+                parts.size == 2 -> {
+                    iterations = LEGACY_ITERATIONS
+                    saltB64 = parts[0]
+                    expectedB64 = parts[1]
+                }
+                else -> return false
+            }
+            val salt = Base64.decode(saltB64, Base64.NO_WRAP)
+            val expected = Base64.decode(expectedB64, Base64.NO_WRAP)
+            val actual = derive(pin, salt, iterations)
             java.security.MessageDigest.isEqual(expected, actual)
         } catch (e: Exception) {
             false

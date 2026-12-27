@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import ir.driveb.app.i18n.trNumber
 import ir.driveb.app.ui.theme.BrandGradient
 import ir.driveb.app.ui.theme.Teal
 
@@ -55,10 +56,12 @@ fun LockScreen(
     biometricError: String? = null,
     onBiometric: () -> Unit,
     onVerifyPin: (String) -> Boolean,
-    onUnlocked: () -> Unit
+    onUnlocked: () -> Unit,
+    lockoutSeconds: Int = 0
 ) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
+    val lockedOut = lockoutSeconds > 0
 
     // Show the fingerprint prompt automatically as soon as the lock screen is visible.
     // It runs once per lock (so cancelling the prompt never re-opens it in a loop).
@@ -88,6 +91,11 @@ fun LockScreen(
     }
 
     fun submit(value: String) {
+        if (lockedOut) {
+            pin = ""
+            error = true
+            return
+        }
         if (onVerifyPin(value)) {
             pin = ""
             error = false
@@ -124,6 +132,10 @@ fun LockScreen(
         Text("DriveB", style = MaterialTheme.typography.titleLarge, fontSize = 24.sp)
         Spacer(Modifier.height(6.dp))
         val statusText = when {
+            lockedOut -> tr(
+                "Too many attempts. Try again in ${lockoutSeconds}s.",
+                "تلاش‌های ناموفق زیاد بود؛ ${trNumber(lockoutSeconds)} ثانیه دیگر دوباره تلاش کنید."
+            )
             error -> tr("Wrong PIN. Try again.", "رمز اشتباه است؛ دوباره تلاش کنید")
             !biometricError.isNullOrBlank() -> biometricError
             biometricEnabled -> tr("Use your fingerprint or enter the 4-digit PIN", "برای ورود، اثر انگشت خود را بزنید یا رمز ۴ رقمی را وارد کنید")
@@ -132,7 +144,7 @@ fun LockScreen(
         Text(
             text = statusText,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (error || !biometricError.isNullOrBlank()) MaterialTheme.colorScheme.error
+            color = if (error || lockedOut || !biometricError.isNullOrBlank()) MaterialTheme.colorScheme.error
             else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
@@ -176,6 +188,7 @@ fun LockScreen(
                             )
                             "del" -> KeypadButton(
                                 label = "",
+                                enabled = !lockedOut,
                                 onClick = {
                                     if (pin.isNotEmpty()) {
                                         pin = pin.dropLast(1)
@@ -192,6 +205,7 @@ fun LockScreen(
                             )
                             else -> KeypadButton(
                                 label = key,
+                                enabled = !lockedOut,
                                 onClick = {
                                     if (pin.length < 4) {
                                         error = false

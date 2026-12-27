@@ -37,7 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import ir.driveb.app.ui.components.AppDialog as Dialog
 import ir.driveb.app.i18n.tr
 import ir.driveb.app.i18n.trNumber
 import kotlinx.coroutines.Dispatchers

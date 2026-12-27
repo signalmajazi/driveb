@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Email
@@ -39,7 +40,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.AlertDialog
+import ir.driveb.app.ui.components.AppAlertDialog as AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -686,9 +687,9 @@ fun SettingsScreen() {
                 }
             }
 
-            // ---------- Backup, vault, about & support ----------
+            // ---------- Backup & vault ----------
             SectionCard(padding = 14) {
-                SectionTitle(tr("Backup, vault & about", "پشتیبان‌گیری، گاوصندوق و درباره"))
+                SectionTitle(tr("Backup & secure vault", "پشتیبان‌گیری و گاوصندوق"))
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CompactButton(
@@ -705,35 +706,39 @@ fun SettingsScreen() {
                     )
                 }
                 Spacer(Modifier.height(6.dp))
+                CompactButton(
+                    text = tr("Secure vault", "گاوصندوق امن"),
+                    icon = Icons.Rounded.Lock,
+                    onClick = { showVault = true },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // ---------- About, privacy & support ----------
+            SectionCard(padding = 14) {
+                SectionTitle(tr("About & support", "درباره و پشتیبانی"))
+                Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CompactButton(
-                        text = tr("Secure vault", "گاوصندوق امن"),
-                        icon = Icons.Rounded.Lock,
-                        onClick = { showVault = true },
-                        modifier = Modifier.weight(1f)
-                    )
                     CompactButton(
                         text = tr("Privacy", "حریم خصوصی"),
                         icon = Icons.Rounded.PrivacyTip,
                         onClick = { showPrivacy = true },
                         modifier = Modifier.weight(1f)
                     )
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CompactButton(
                         text = tr("About", "درباره برنامه"),
                         icon = Icons.Rounded.Info,
                         onClick = { showAbout = true },
                         modifier = Modifier.weight(1f)
                     )
-                    CompactButton(
-                        text = tr("Support", "پشتیبانی"),
-                        icon = Icons.Rounded.Email,
-                        onClick = { openSupportEmail(context) },
-                        modifier = Modifier.weight(1f)
-                    )
                 }
+                Spacer(Modifier.height(6.dp))
+                CompactButton(
+                    text = tr("Support", "پشتیبانی"),
+                    icon = Icons.Rounded.Email,
+                    onClick = { showSupport = true },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Spacer(Modifier.height(10.dp))
                 Text(
                     tr(
@@ -815,15 +820,26 @@ private fun SmallChip(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        border = if (selected) {
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        }
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
+            if (selected && dotColor == null) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
             if (dotColor != null) {
                 Box(
                     modifier = Modifier

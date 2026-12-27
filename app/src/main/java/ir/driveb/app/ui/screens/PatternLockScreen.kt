@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import ir.driveb.app.ui.components.AppAlertDialog as AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +30,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.gestures.detectDragGestures
 import ir.driveb.app.i18n.tr
+import ir.driveb.app.i18n.trNumber
 import kotlin.math.hypot
 
 /** Joins dot indices into the stored pattern text. */
@@ -139,10 +140,18 @@ fun PatternGridView(
 fun PatternLockScreen(
     onVerify: (String) -> Boolean,
     onUnlocked: () -> Unit,
-    onUsePin: (() -> Unit)? = null
+    onUsePin: (() -> Unit)? = null,
+    lockoutSeconds: Int = 0
 ) {
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
+    val lockedOut = lockoutSeconds > 0
+    val lockoutText = if (lockedOut) {
+        tr(
+            "Too many attempts. Try again in ${lockoutSeconds}s.",
+            "تلاش‌های ناموفق زیاد بود؛ ${trNumber(lockoutSeconds)} ثانیه دیگر دوباره تلاش کنید."
+        )
+    } else null
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -157,15 +166,18 @@ fun PatternLockScreen(
             Text(tr("Draw your pattern", "الگوی خود را بکشید"), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Text(
-                error ?: tr("Connect at least 4 dots", "حداقل ۴ نقطه را به هم وصل کنید"),
+                lockoutText ?: error ?: tr("Connect at least 4 dots", "حداقل ۴ نقطه را به هم وصل کنید"),
                 style = MaterialTheme.typography.bodySmall,
-                color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (lockoutText != null || error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(20.dp))
             PatternGridView(
                 key = attempt,
+                enabled = !lockedOut,
                 onPattern = { dots ->
-                    if (dots.size < 4) {
+                    if (lockedOut) {
+                        // Ignore input while a cooldown is active.
+                    } else if (dots.size < 4) {
                         error = tr("Pattern is too short", "الگو خیلی کوتاه است")
                     } else if (onVerify(patternToKey(dots))) {
                         error = null

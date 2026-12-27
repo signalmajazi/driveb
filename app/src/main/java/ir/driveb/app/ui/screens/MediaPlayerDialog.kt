@@ -34,7 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
+import ir.driveb.app.ui.components.AppDialog as Dialog
 
 @Composable
 fun MediaPlayerDialog(preview: PreviewData.Media, onDismiss: () -> Unit) {

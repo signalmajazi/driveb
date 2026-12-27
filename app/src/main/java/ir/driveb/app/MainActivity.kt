@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Home
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -53,7 +55,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -73,6 +78,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.driveb.app.data.AppSettings
 import ir.driveb.app.data.PinHasher
+import ir.driveb.app.data.UnlockGuard
 import ir.driveb.app.i18n.AppLanguage
 import ir.driveb.app.i18n.CurrentLanguage
 import ir.driveb.app.i18n.tr
@@ -82,6 +88,7 @@ import ir.driveb.app.tools.ToolsScreen
 import ir.driveb.app.ui.screens.BrowserScreen
 import ir.driveb.app.ui.screens.LockScreen
 import ir.driveb.app.ui.screens.PatternLockScreen
+import ir.driveb.app.ui.components.LocalAppLocked
 import ir.driveb.app.ui.screens.ServerEditScreen
 import ir.driveb.app.ui.screens.ServersScreen
 import ir.driveb.app.ui.screens.SettingsScreen
@@ -91,6 +98,8 @@ import ir.driveb.app.vps.VpsScreen
 import ir.driveb.app.ui.theme.DriveBTheme
 import ir.driveb.app.ui.theme.HeaderGradientDark
 import ir.driveb.app.ui.theme.HeaderGradientLight
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
@@ -100,8 +109,12 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         val app = application as App
         setContent {
-            val settings by app.settingsRepository.settings
-                .collectAsStateWithLifecycle(initialValue = AppSettings())
+            // Wait for the stored settings before showing anything: the very first
+            // frame must already know whether the app lock is enabled.
+            val settingsState by app.settingsRepository.settings
+                .map<AppSettings, AppSettings?> { it }
+                .collectAsStateWithLifecycle(initialValue = null)
+            val settings = settingsState ?: AppSettings()
             val darkTheme = when (settings.theme) {
                 "light" -> false
                 "dark" -> true
@@ -114,7 +127,15 @@ class MainActivity : FragmentActivity() {
             val layoutDirection = if (AppLanguage.isRtl(language)) LayoutDirection.Rtl else LayoutDirection.Ltr
             DriveBTheme(darkTheme = darkTheme, accentKey = settings.accent) {
                 CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                    AppRoot(app = app, settings = settings, darkTheme = darkTheme)
+                    if (settingsState != null) {
+                        AppRoot(app = app, settings = settings, darkTheme = darkTheme)
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background)
+                        )
+                    }
                 }
             }
         }
@@ -142,27 +163,26 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
     val pinLockActive = settings.lockEnabled && settings.pinHash.isNotBlank()
     val patternLockActive = settings.patternHash.isNotBlank()
     val lockActive = pinLockActive || patternLockActive
-    var locked by remember { mutableStateOf(false) }
-    var lockInitialized by remember { mutableStateOf(false) }
+    // Start locked when protection is on (settings are already loaded at this point).
+    var locked by remember { mutableStateOf(lockActive) }
     var usePin by remember { mutableStateOf(false) }
     var pendingServerId by remember { mutableStateOf(-1L) }
     var biometricBusy by remember { mutableStateOf(false) }
     var biometricError by remember { mutableStateOf<String?>(null) }
 
-    // Hide the app preview in the Android recents screen when requested in settings.
-    DisposableEffect(settings.hideInRecents) {
+    // Hide the app preview in the Android recents screen when requested in settings,
+    // and always block screenshots/recents snapshots while the lock overlay is up.
+    DisposableEffect(settings.hideInRecents, locked) {
         val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
-        if (settings.hideInRecents) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
-        onDispose { if (settings.hideInRecents) activity.window.clearFlags(flag) }
+        val secure = settings.hideInRecents || locked
+        if (secure) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
+        onDispose { if (secure) activity.window.clearFlags(flag) }
     }
 
     LaunchedEffect(lockActive) {
-        if (!lockInitialized) {
-            lockInitialized = true
-            if (lockActive) locked = true
-        } else if (!lockActive) {
-            locked = false
-        }
+        // Removing the lock releases it. Enabling it takes effect the next time the app
+        // is backgrounded, so finishing PIN/pattern setup is not interrupted.
+        if (!lockActive) locked = false
     }
 
     // Auto lock after leaving the app
@@ -190,62 +210,9 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (locked) {
-        if (patternLockActive && !(usePin && pinLockActive)) {
-            PatternLockScreen(
-                onVerify = { key -> PinHasher.verify(key, settings.patternHash) },
-                onUnlocked = {
-                    backgroundAt = 0L
-                    biometricBusy = false
-                    biometricError = null
-                    usePin = false
-                    locked = false
-                },
-                onUsePin = if (pinLockActive) {
-                    {
-                        usePin = true
-                        biometricError = null
-                    }
-                } else null
-            )
-        } else {
-            LockScreen(
-                biometricEnabled = settings.biometricEnabled,
-                biometricError = biometricError,
-                onBiometric = {
-                    if (!biometricBusy) {
-                        biometricBusy = true
-                        biometricError = null
-                        promptBiometric(
-                            activity = activity,
-                            onSuccess = {
-                                biometricBusy = false
-                                biometricError = null
-                                backgroundAt = 0L
-                                usePin = false
-                                locked = false
-                            },
-                            onError = { code, message ->
-                                biometricBusy = false
-                                biometricError = biometricErrorMessage(code, message)
-                            }
-                        )
-                    }
-                },
-                onVerifyPin = { pin -> PinHasher.verify(pin, settings.pinHash) },
-                onUnlocked = {
-                    backgroundAt = 0L
-                    biometricBusy = false
-                    biometricError = null
-                    usePin = false
-                    locked = false
-                }
-            )
-        }
-        return
-    }
-
-    var tab by rememberSaveable { mutableStateOf(0) }
+    // Navigation state lives above the lock gate, so locking and unlocking returns the
+    // user to exactly the same tab, server, browser tab, tool or dialog.
+    var tab by rememberSaveable { mutableStateOf(AppTab.SERVERS.ordinal) }
     var browserServerId by rememberSaveable { mutableStateOf(-1L) }
     var vpsServerId by rememberSaveable { mutableStateOf(-1L) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -253,6 +220,55 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
 
     // Multiple open servers kept as tabs (ids stored as a comma-separated list).
     var openTabsCsv by rememberSaveable { mutableStateOf("") }
+
+    // Keeps each tab's (and each tool page's) state alive while another tab is shown.
+    val tabStateHolder = rememberSaveableStateHolder()
+
+    // Brute-force protection for the PIN / pattern gate.
+    var lockoutSeconds by remember { mutableStateOf(0) }
+    LaunchedEffect(locked) {
+        while (locked) {
+            val remaining = UnlockGuard.remainingSeconds(activity)
+            if (remaining != lockoutSeconds) lockoutSeconds = remaining
+            delay(if (remaining > 0) 500L else 1000L)
+        }
+        lockoutSeconds = 0
+    }
+
+    fun unlockSuccess() {
+        UnlockGuard.reset(activity)
+        backgroundAt = 0L
+        biometricBusy = false
+        biometricError = null
+        usePin = false
+        locked = false
+    }
+
+    fun verifyCode(code: String, storedHash: String, isPattern: Boolean): Boolean {
+        if (UnlockGuard.isLocked(activity)) {
+            lockoutSeconds = UnlockGuard.remainingSeconds(activity)
+            return false
+        }
+        val ok = PinHasher.verify(code, storedHash)
+        if (ok) {
+            if (PinHasher.needsUpgrade(storedHash)) {
+                // Transparently re-hash with the stronger, versioned work factor.
+                val upgraded = PinHasher.hash(code)
+                scope.launch {
+                    if (isPattern) {
+                        app.settingsRepository.update { it.copy(patternHash = upgraded) }
+                    } else {
+                        app.settingsRepository.update { it.copy(pinHash = upgraded) }
+                    }
+                }
+            }
+            UnlockGuard.reset(activity)
+        } else {
+            UnlockGuard.recordFailure(activity)
+            lockoutSeconds = UnlockGuard.remainingSeconds(activity)
+        }
+        return ok
+    }
     val openTabs = remember(openTabsCsv) {
         openTabsCsv.split(',')
             .mapNotNull { it.trim().toLongOrNull() }
@@ -296,6 +312,10 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
 
     val background = if (darkTheme) HeaderGradientDark else HeaderGradientLight
 
+    // The app content always stays composed below; the lock is an overlay on top.
+    // Dialogs are windows of their own, so they are told to stay hidden while locked.
+    CompositionLocalProvider(LocalAppLocked provides locked) {
+    Box(modifier = Modifier.fillMaxSize()) {
     when {
         vpsServerId > 0L -> {
             val vpsId = vpsServerId
@@ -347,6 +367,21 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     },
+                                    leadingIcon = if (serverTabId == activeId) {
+                                        {
+                                            Icon(
+                                                Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+                                        selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
                                     trailingIcon = {
                                         Icon(
                                             Icons.Rounded.Close,
@@ -462,7 +497,9 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
                         .padding(inner)
                         .statusBarsPadding()
                 ) {
-                    when (AppTab.entries.getOrElse(tab) { AppTab.SERVERS }) {
+                    val currentTab = AppTab.entries.getOrElse(tab) { AppTab.SERVERS }
+                    tabStateHolder.SaveableStateProvider(currentTab.ordinal) {
+                    when (currentTab) {
                         AppTab.SERVERS -> ServersScreen(
                             onAddServer = {
                                 editServerId = 0L
@@ -490,9 +527,67 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
                         AppTab.VAULT -> VaultScreen()
                         AppTab.SETTINGS -> SettingsScreen()
                     }
+                    }
                 }
             }
         }
+        }
+
+        // Opaque lock overlay: everything underneath keeps its state and comes back
+        // untouched the moment the user unlocks.
+        if (locked) {
+            BackHandler { /* back is disabled while locked */ }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+            ) {
+                if (patternLockActive && !(usePin && pinLockActive)) {
+                    PatternLockScreen(
+                        onVerify = { key -> verifyCode(key, settings.patternHash, isPattern = true) },
+                        onUnlocked = { unlockSuccess() },
+                        onUsePin = if (pinLockActive) {
+                            {
+                                usePin = true
+                                biometricError = null
+                            }
+                        } else null,
+                        lockoutSeconds = lockoutSeconds
+                    )
+                } else {
+                    LockScreen(
+                        biometricEnabled = settings.biometricEnabled,
+                        biometricError = biometricError,
+                        onBiometric = {
+                            if (!biometricBusy) {
+                                biometricBusy = true
+                                biometricError = null
+                                promptBiometric(
+                                    activity = activity,
+                                    onSuccess = { unlockSuccess() },
+                                    onError = { code, message ->
+                                        biometricBusy = false
+                                        biometricError = biometricErrorMessage(code, message)
+                                    }
+                                )
+                            }
+                        },
+                        onVerifyPin = { pin -> verifyCode(pin, settings.pinHash, isPattern = false) },
+                        onUnlocked = { unlockSuccess() },
+                        lockoutSeconds = lockoutSeconds
+                    )
+                }
+            }
+        }
+    }
     }
 }
 
