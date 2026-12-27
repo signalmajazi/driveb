@@ -7,12 +7,16 @@ import androidx.lifecycle.viewModelScope
 import ir.driveb.app.App
 import ir.driveb.app.i18n.tr
 import ir.driveb.app.model.ServerConfig
+import ir.driveb.app.tools.ServerStats
+import ir.driveb.app.tools.ToolSettings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class TerminalEntry(
     val command: String,
@@ -47,6 +51,12 @@ data class VpsUiState(
     val largeFiles: List<DiskEntry> = emptyList(),
     val grepResult: String = "",
     val grepQuery: String = "",
+    val ports: List<VpsPort> = emptyList(),
+    val portsLoaded: Boolean = false,
+    val netIfaces: List<VpsNetInterface> = emptyList(),
+    val netRxBps: Long = 0L,
+    val netTxBps: Long = 0L,
+    val netLoaded: Boolean = false,
     val terminal: List<TerminalEntry> = emptyList(),
     val terminalHistory: List<String> = emptyList()
 )
@@ -136,6 +146,54 @@ class VpsViewModel(application: Application) : AndroidViewModel(application) {
                     overviewError = null
                 )
             }
+            // Keep the last snapshot so the home-screen widget and the health dashboard
+            // can show it instantly without opening the panel.
+            if (overview != null) {
+                val snapshot = withContext(Dispatchers.IO) {
+                    runCatching { ServerStats.fromOverview(config, overview) }.getOrNull()
+                }
+                if (snapshot != null) {
+                    runCatching { withContext(Dispatchers.IO) { ToolSettings.saveStats(getApplication(), snapshot) } }
+                }
+            }
+        }
+    }
+
+    // ---------- Listening ports & live network ----------
+
+    fun loadPorts() {
+        action(tr("Loading open ports...", "در حال دریافت پورت‌های باز...")) { config ->
+            val result = SshManager.exec(config, VpsCommands.PORTS, 20000)
+            val ports = VpsCommands.parsePorts(result.output)
+            _state.update { it.copy(ports = ports, portsLoaded = true) }
+            if (ports.isEmpty()) message(result.text.ifBlank { tr("No listening ports reported", "پورتی گزارش نشد") })
+        }
+    }
+
+    /** Reads /proc/net/dev twice, one second apart, to compute the live transfer rate. */
+    fun loadNetwork() {
+        action(tr("Reading network traffic...", "در حال خواندن ترافیک شبکه...")) { config ->
+            val first = SshManager.exec(config, VpsCommands.NETWORK, 15000)
+            val before = VpsCommands.parseNet(first.output)
+            val t1 = System.nanoTime()
+            kotlinx.coroutines.delay(1000L)
+            val second = SshManager.exec(config, VpsCommands.NETWORK, 15000)
+            val after = VpsCommands.parseNet(second.output)
+            val t2 = System.nanoTime()
+            val (rx1, tx1) = ServerStats.netTotal(before)
+            val (rx2, tx2) = ServerStats.netTotal(after)
+            val elapsed = ((t2 - t1) / 1_000_000_000.0).coerceAtLeast(0.2)
+            val rxRate = ((rx2 - rx1).coerceAtLeast(0L) / elapsed).toLong()
+            val txRate = ((tx2 - tx1).coerceAtLeast(0L) / elapsed).toLong()
+            _state.update {
+                it.copy(
+                    netIfaces = after,
+                    netRxBps = rxRate,
+                    netTxBps = txRate,
+                    netLoaded = after.isNotEmpty()
+                )
+            }
+            if (after.isEmpty()) message(second.text.ifBlank { tr("No network data reported", "اطلاعات شبکه گزارش نشد") })
         }
     }
 

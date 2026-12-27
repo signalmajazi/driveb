@@ -81,6 +81,8 @@ private enum class VpsTab(val en: String, val fa: String) {
     PROCESSES("Processes", "پروسه‌ها"),
     LOGS("Logs", "لاگ‌ها"),
     FIREWALL("Firewall", "فایروال"),
+    PORTS("Ports", "پورت‌ها"),
+    NETWORK("Network", "شبکه"),
     USERS("Users & Keys", "کاربران و کلیدها"),
     CRON("Cron", "کران"),
     MYSQL("MySQL", "MySQL"),
@@ -106,11 +108,15 @@ fun VpsScreen(
     onBack: () -> Unit,
     viewModel: VpsViewModel = viewModel()
 ) {
-    BackHandler(onBack = onBack)
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(0) }
     val tabs = VpsTab.entries
+    // Back from a sub-tab returns to the overview first, then closes the panel.
+    val goBack: () -> Unit = {
+        if (tab != 0) tab = 0 else onBack()
+    }
+    BackHandler(onBack = goBack)
 
     LaunchedEffect(serverId) { viewModel.init(serverId) }
     LaunchedEffect(tab) {
@@ -132,7 +138,7 @@ fun VpsScreen(
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
-                    onClick = onBack,
+                    onClick = goBack,
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier.size(44.dp)
@@ -195,6 +201,8 @@ fun VpsScreen(
                 VpsTab.PROCESSES -> ProcessesTab(state, viewModel)
                 VpsTab.LOGS -> LogsTab(state, viewModel)
                 VpsTab.FIREWALL -> FirewallTab(state, viewModel)
+                VpsTab.PORTS -> PortsTab(state, viewModel)
+                VpsTab.NETWORK -> NetworkTab(state, viewModel)
                 VpsTab.USERS -> UsersTab(state, viewModel)
                 VpsTab.CRON -> CronTab(state, viewModel)
                 VpsTab.MYSQL -> MySqlTab(state, viewModel)
@@ -798,6 +806,174 @@ private fun FirewallTab(state: VpsUiState, vm: VpsViewModel) {
 }
 
 // ---------------- Users & keys ----------------
+
+@Composable
+private fun PortsTab(state: VpsUiState, vm: VpsViewModel) {
+    var query by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { if (!state.portsLoaded) vm.loadPorts() }
+    val filtered = remember(state.ports, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) state.ports else state.ports.filter {
+            it.port.contains(q) || it.process.lowercase().contains(q) || it.protocol.contains(q)
+        }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppTextField(
+                value = query,
+                onValueChange = { query = it.take(40) },
+                label = tr("Filter by port or process", "فیلتر بر اساس پورت یا برنامه"),
+                modifier = Modifier.weight(1f)
+            )
+            SoftButton(
+                tr("Refresh", "به‌روزرسانی"),
+                onClick = { vm.loadPorts() },
+                icon = Icons.Rounded.Refresh,
+                height = 42
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        if (filtered.isEmpty()) {
+            SectionCard(padding = 14) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!state.portsLoaded) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(
+                        if (state.portsLoaded) tr("No listening ports reported by the server", "سرور پورت در حال گوش‌دادنی گزارش نکرد")
+                        else tr("Reading listening ports...", "در حال خواندن پورت‌های باز..."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            SectionTitle(tr("${filtered.size} listening sockets", "${trNumber(filtered.size)} سوکت در حال گوش‌دادن"))
+            Spacer(Modifier.height(6.dp))
+            filtered.forEach { p ->
+                SectionCard(padding = 12, modifier = Modifier.padding(bottom = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (p.protocol == "tcp") MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Text(
+                                p.protocol.uppercase(),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (p.protocol == "tcp") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                ":${p.port}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                            Text(
+                                p.address,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (p.process.isNotBlank()) {
+                            Text(
+                                p.process,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Teal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun NetworkTab(state: VpsUiState, vm: VpsViewModel) {
+    LaunchedEffect(Unit) { if (!state.netLoaded) vm.loadNetwork() }
+    val totalRx = remember(state.netIfaces) { state.netIfaces.filter { it.name != "lo" }.sumOf { it.rxBytes } }
+    val totalTx = remember(state.netIfaces) { state.netIfaces.filter { it.name != "lo" }.sumOf { it.txBytes } }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+    ) {
+        SoftButton(
+            tr("Measure network traffic", "اندازه‌گیری ترافیک شبکه"),
+            onClick = { vm.loadNetwork() },
+            icon = Icons.Rounded.Speed,
+            modifier = Modifier.fillMaxWidth(),
+            height = 42
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricBox(tr("Download", "دریافت"), Format.speed(state.netRxBps), Modifier.weight(1f))
+            MetricBox(tr("Upload", "ارسال"), Format.speed(state.netTxBps), Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricBox(tr("Total received", "مجموع دریافت"), Format.size(totalRx), Modifier.weight(1f))
+            MetricBox(tr("Total sent", "مجموع ارسال"), Format.size(totalTx), Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(12.dp))
+        SectionTitle(tr("Interfaces", "اینترفیس‌ها"))
+        Spacer(Modifier.height(6.dp))
+        if (state.netIfaces.isEmpty()) {
+            SectionCard(padding = 14) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!state.netLoaded) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(
+                        if (state.netLoaded) tr("No interface data reported", "اطلاعاتی از اینترفیس‌ها گزارش نشد")
+                        else tr("Reading network counters...", "در حال خواندن شمارنده‌های شبکه..."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            state.netIfaces.forEach { iface ->
+                SectionCard(padding = 12, modifier = Modifier.padding(bottom = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            iface.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            tr("RX ${Format.size(iface.rxBytes)} • TX ${Format.size(iface.txBytes)}", "دریافت ${Format.size(iface.rxBytes)} • ارسال ${Format.size(iface.txBytes)}"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
 
 @Composable
 private fun UsersTab(state: VpsUiState, vm: VpsViewModel) {

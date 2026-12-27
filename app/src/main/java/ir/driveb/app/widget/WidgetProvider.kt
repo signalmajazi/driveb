@@ -1,0 +1,169 @@
+package ir.driveb.app.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.view.View
+import android.widget.RemoteViews
+import ir.driveb.app.MainActivity
+import ir.driveb.app.R
+import ir.driveb.app.i18n.tr
+import ir.driveb.app.i18n.trNumber
+import ir.driveb.app.tools.ServerStatsSnapshot
+import ir.driveb.app.tools.ToolSettings
+import ir.driveb.app.tools.ToolsWorkers
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Home-screen widget that shows a compact resource snapshot (CPU, RAM, disk, uptime)
+ * of one chosen server. Data comes from the cached snapshot written by the server
+ * panel, the alert worker and the periodic stats worker.
+ */
+class WidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        updateWidgets(context, appWidgetManager, appWidgetIds.toList())
+        // The system asks for an update every 30 minutes; refresh the numbers in the
+        // background at the same time instead of only re-reading the cache.
+        runCatching { ToolsWorkers.refreshWidgetsNow(context) }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        for (id in appWidgetIds) {
+            runCatching { ToolSettings.removeWidget(context, id) }
+        }
+    }
+
+    override fun onEnabled(context: Context) {
+        updateAll(context)
+    }
+
+    companion object {
+        /** Re-renders every placed widget from the cached snapshots. */
+        fun updateAll(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = runCatching {
+                manager.getAppWidgetIds(ComponentName(context, WidgetProvider::class.java)).toList()
+            }.getOrDefault(emptyList())
+            updateWidgets(context, manager, ids)
+        }
+
+        private fun updateWidgets(context: Context, manager: AppWidgetManager, ids: List<Int>) {
+            if (ids.isEmpty()) return
+            ToolSettings.init(context)
+            ToolSettings.applyCachedLanguage(context)
+            for (id in ids) {
+                runCatching { manager.updateAppWidget(id, build(context, id)) }
+            }
+        }
+
+        private fun build(context: Context, widgetId: Int): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.widget_server)
+            val serverId = runCatching { ToolSettings.widgetServerId(context, widgetId) }.getOrDefault(0L)
+            val snapshot = if (serverId > 0L) runCatching { ToolSettings.statsFor(context, serverId) }.getOrNull() else null
+
+            val openIntent = if (serverId > 0L) {
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(MainActivity.EXTRA_OPEN_VPS, serverId)
+                }
+            } else {
+                Intent(context, WidgetConfigActivity::class.java).apply {
+                    action = AppWidgetManager.ACTION_APPWIDGET_CONFIGURE
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                }
+            }
+            val pending = PendingIntent.getActivity(
+                context,
+                widgetId,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_root, pending)
+
+            when {
+                serverId <= 0L -> {
+                    views.setTextViewText(R.id.widget_title, "DriveB")
+                    views.setTextViewText(R.id.widget_subtitle, tr("Choose a server", "یک سرور انتخاب کنید"))
+                    views.setTextViewText(
+                        R.id.widget_message,
+                        tr("Tap to pick which server this widget shows", "برای انتخاب سروری که این ابزارک نشان دهد بزنید")
+                    )
+                    views.setViewVisibility(R.id.widget_metrics, View.GONE)
+                    views.setTextViewText(R.id.widget_footer, "")
+                }
+                snapshot == null -> {
+                    views.setTextViewText(R.id.widget_title, "DriveB")
+                    views.setTextViewText(R.id.widget_subtitle, tr("Waiting for data", "در انتظار داده"))
+                    views.setTextViewText(
+                        R.id.widget_message,
+                        tr("Open the server panel once to load the stats", "یک بار پنل سرور را باز کنید تا آمار بارگذاری شود")
+                    )
+                    views.setViewVisibility(R.id.widget_metrics, View.GONE)
+                    views.setTextViewText(R.id.widget_footer, "")
+                }
+                !hasData(snapshot) -> {
+                    views.setTextViewText(R.id.widget_title, snapshot.serverName.ifBlank { "DriveB" })
+                    views.setTextViewText(R.id.widget_subtitle, tr("Server is unreachable", "سرور در دسترس نیست"))
+                    views.setTextViewText(
+                        R.id.widget_message,
+                        tr("Last check failed. Tap to open the server panel.", "آخرین بررسی ناموفق بود. برای باز کردن پنل سرور بزنید.")
+                    )
+                    views.setViewVisibility(R.id.widget_metrics, View.GONE)
+                    views.setTextViewText(R.id.widget_footer, updatedLabel(snapshot.updatedAt))
+                }
+                else -> {
+                    views.setTextViewText(R.id.widget_title, snapshot.serverName.ifBlank { "DriveB" })
+                    val subtitle = listOf(snapshot.hostname, snapshot.osName).filter { it.isNotBlank() }.joinToString(" • ")
+                    views.setTextViewText(R.id.widget_subtitle, subtitle)
+                    views.setTextViewText(R.id.widget_message, "")
+                    views.setViewVisibility(R.id.widget_message, View.GONE)
+                    views.setViewVisibility(R.id.widget_metrics, View.VISIBLE)
+
+                    val cpu = snapshot.cpuPercent.coerceIn(0.0, 100.0).toInt()
+                    val ram = (snapshot.memPercent * 100f).toInt().coerceIn(0, 100)
+                    val disk = (snapshot.diskPercent * 100f).toInt().coerceIn(0, 100)
+                    views.setTextViewText(R.id.widget_cpu_text, tr("CPU $cpu%", "پردازنده ${trNumber(cpu)}٪"))
+                    views.setTextViewText(R.id.widget_ram_text, tr("RAM $ram%", "رم ${trNumber(ram)}٪"))
+                    views.setTextViewText(R.id.widget_disk_text, tr("Disk $disk%", "دیسک ${trNumber(disk)}٪"))
+                    views.setProgressBar(R.id.widget_cpu_bar, 100, cpu, false)
+                    views.setProgressBar(R.id.widget_ram_bar, 100, ram, false)
+                    views.setProgressBar(R.id.widget_disk_bar, 100, disk, false)
+
+                    val footer = listOf(
+                        tr("Uptime ${uptime(snapshot.uptimeSeconds)}", "روشن ${uptime(snapshot.uptimeSeconds)}"),
+                        updatedLabel(snapshot.updatedAt)
+                    ).filter { it.isNotBlank() }.joinToString(" • ")
+                    views.setTextViewText(R.id.widget_footer, footer)
+                }
+            }
+            return views
+        }
+
+        private fun hasData(s: ServerStatsSnapshot): Boolean =
+            s.cpuPercent > 0.0 || s.memTotalKb > 0L || s.diskTotalKb > 0L || s.uptimeSeconds > 0L || s.load1 > 0.0
+
+        private fun updatedLabel(at: Long): String {
+            if (at <= 0L) return ""
+            val time = SimpleDateFormat("HH:mm", Locale.US).format(Date(at))
+            return tr("Updated $time", "به‌روزرسانی $time")
+        }
+
+        private fun uptime(seconds: Long): String {
+            if (seconds <= 0L) return "—"
+            val d = seconds / 86400
+            val h = (seconds % 86400) / 3600
+            val m = (seconds % 3600) / 60
+            return when {
+                d > 0L -> tr("${d}d ${h}h", "${trNumber(d)} روز ${trNumber(h)} ساعت")
+                h > 0L -> tr("${h}h ${m}m", "${trNumber(h)} ساعت ${trNumber(m)} دقیقه")
+                else -> tr("${m}m", "${trNumber(m)} دقیقه")
+            }
+        }
+    }
+}

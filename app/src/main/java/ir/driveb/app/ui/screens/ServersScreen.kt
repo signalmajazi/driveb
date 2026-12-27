@@ -132,6 +132,7 @@ fun ServersScreen(
     val quickState by viewModel.quickConnect.collectAsStateWithLifecycle()
     val connections by viewModel.connections.collectAsStateWithLifecycle()
     val transfers by viewModel.transfers.collectAsStateWithLifecycle()
+    val toolTick by ToolSettings.tick.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<ServerConfig?>(null) }
     var collapsedGroups by remember { mutableStateOf(setOf<String>()) }
@@ -166,6 +167,11 @@ fun ServersScreen(
         if (query.isNotBlank()) emptyList() else visibleServers.filter { it.favorite }
     }
 
+    val contextForToday = LocalContext.current
+    val todayItems = remember(toolTick, transfers, servers) {
+        buildTodayItems(contextForToday, servers, transfers)
+    }
+
     // The top bar and search stay pinned while the list scrolls.
     Column(modifier = Modifier.fillMaxSize()) {
     Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
@@ -179,6 +185,22 @@ fun ServersScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Quick connect sits right under the search bar so the primary action is close to the thumb.
+        item(key = "quick") {
+            QuickConnectCard(
+                externalBusy = quickState.testing,
+                externalState = quickState.takeIf { it.result != null && !it.testing && !it.ok },
+                onConnect = { config, onSuccess -> viewModel.quickConnect(config, onSuccess) },
+                onConnected = onOpenServer
+            )
+        }
+
+        if (todayItems.isNotEmpty()) {
+            item(key = "today") {
+                TodayCard(items = todayItems)
+            }
+        }
+
         if (visibleServers.isNotEmpty()) {
             item(key = "summary") {
                 SummaryRow(
@@ -245,15 +267,6 @@ fun ServersScreen(
             }
         }
 
-        // Quick connect stays collapsed at the bottom so the home screen stays uncluttered.
-        item(key = "quick") {
-            QuickConnectCard(
-                externalBusy = quickState.testing,
-                externalState = quickState.takeIf { it.result != null && !it.testing && !it.ok },
-                onConnect = { config, onSuccess -> viewModel.quickConnect(config, onSuccess) },
-                onConnected = onOpenServer
-            )
-        }
     }
     }
 
@@ -1348,5 +1361,86 @@ private fun formatDuration(millis: Long): String {
         hours > 0 -> tr("${hours}h ${minutes}m", "${trNumber(hours)}س ${trNumber(minutes)}د")
         minutes > 0 -> tr("${minutes}m ${seconds}s", "${trNumber(minutes)}د ${trNumber(seconds)}ث")
         else -> tr("${seconds}s", "${trNumber(seconds)}ث")
+    }
+}
+
+
+// ---------- Today card ----------
+
+/**
+ * Builds the short "Today" list: subscriptions that need attention, servers that are
+ * unreachable or over their alert thresholds, and failed transfers. Empty list hides the card.
+ */
+private fun buildTodayItems(
+    context: android.content.Context,
+    servers: List<ir.driveb.app.model.ServerConfig>,
+    transfers: List<ir.driveb.app.transfer.TransferTask>
+): List<String> {
+    val items = ArrayList<String>()
+    val now = System.currentTimeMillis()
+    val day = 86_400_000L
+
+    val customers = runCatching { ToolSettings.customers(context) }.getOrDefault(emptyList())
+    val expiring = customers.filter { it.expireAt > now && it.expireAt - now <= 3 * day }
+    val expired = customers.filter { it.expireAt in 1 until now && !it.paid }
+    if (expiring.isNotEmpty()) {
+        val names = expiring.take(3).joinToString("، ") { it.name.ifBlank { it.service } }
+        items.add(
+            tr(
+                "${expiring.size} subscription(s) expire within 3 days: $names",
+                "${trNumber(expiring.size)} اشتراک تا ۳ روز دیگر تمام می‌شود: $names"
+            )
+        )
+    }
+    if (expired.isNotEmpty()) {
+        val names = expired.take(3).joinToString("، ") { it.name.ifBlank { it.service } }
+        items.add(tr("${expired.size} unpaid subscription(s) expired: $names", "${trNumber(expired.size)} اشتراک منقضی و پرداخت‌نشده: $names"))
+    }
+
+    val stats = runCatching { ToolSettings.stats(context) }.getOrDefault(emptyList())
+    val namesById = servers.associate { it.id to it.name.ifBlank { it.host } }
+    val down = stats.filter { it.error.isNotBlank() && it.serverId in namesById }
+    if (down.isNotEmpty()) {
+        val names = down.take(3).joinToString("، ") { namesById[it.serverId] ?: it.serverName }
+        items.add(tr("${down.size} server(s) unreachable: $names", "${trNumber(down.size)} سرور در دسترس نیست: $names"))
+    }
+    val hot = stats.filter {
+        it.error.isBlank() && it.serverId in namesById && it.updatedAt > 0L &&
+            (it.cpuPercent >= 90.0 || it.memPercent >= 0.9f || it.diskPercent >= 0.9f)
+    }
+    if (hot.isNotEmpty()) {
+        val names = hot.take(3).joinToString("، ") { namesById[it.serverId] ?: it.serverName }
+        items.add(tr("${hot.size} server(s) near full load: $names", "${trNumber(hot.size)} سرور نزدیک به سقف منابع: $names"))
+    }
+
+    val failed = transfers.count { it.status == ir.driveb.app.transfer.TransferStatus.FAILED }
+    if (failed > 0) {
+        items.add(tr("$failed failed transfer(s)", "${trNumber(failed)} انتقال ناموفق"))
+    }
+    return items
+}
+
+@Composable
+private fun TodayCard(items: List<String>) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Schedule, contentDescription = null, tint = Teal, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(tr("Today", "امروز"), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+            items.forEach { line ->
+                Text(
+                    "• $line",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }

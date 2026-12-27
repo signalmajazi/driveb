@@ -73,9 +73,9 @@ private fun toPersianDigits(text: String): String =
         for (ch in text) append(if (ch in '0'..'9') PERSIAN_DIGITS[ch - '0'] else ch)
     }
 
-/** Language names are always shown in their own script. */
+/** Language names follow the current UI language so English mode has no Persian labels. */
 fun languageLabel(setting: String): String = when (setting) {
-    AppLanguage.PERSIAN -> "فارسی"
-    AppLanguage.ENGLISH -> "English"
+    AppLanguage.PERSIAN -> tr("Persian", "فارسی")
+    AppLanguage.ENGLISH -> tr("English", "انگلیسی")
     else -> tr("System", "سیستم")
 }

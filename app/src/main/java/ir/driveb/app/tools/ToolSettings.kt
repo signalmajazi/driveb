@@ -112,6 +112,68 @@ data class TelegramConfig(
 @Serializable
 data class EncryptedBackupResult(val file: String, val count: Int)
 
+/** Latest known resource snapshot of an SSH server, cached for the widget and dashboard. */
+@Serializable
+data class ServerStatsSnapshot(
+    val serverId: Long,
+    val serverName: String = "",
+    val updatedAt: Long = 0L,
+    val hostname: String = "",
+    val osName: String = "",
+    val kernel: String = "",
+    val cpuPercent: Double = 0.0,
+    val cpuCores: Int = 0,
+    val memTotalKb: Long = 0L,
+    val memUsedKb: Long = 0L,
+    val diskTotalKb: Long = 0L,
+    val diskUsedKb: Long = 0L,
+    val load1: Double = 0.0,
+    val uptimeSeconds: Long = 0L,
+    val rxBytes: Long = 0L,
+    val txBytes: Long = 0L,
+    val error: String = ""
+) {
+    val memPercent: Float
+        get() = if (memTotalKb > 0) (memUsedKb.toDouble() / memTotalKb).toFloat().coerceIn(0f, 1f) else 0f
+    val diskPercent: Float
+        get() = if (diskTotalKb > 0) (diskUsedKb.toDouble() / diskTotalKb).toFloat().coerceIn(0f, 1f) else 0f
+}
+
+/** Connection settings for the cPanel / WHM API (token is stored encrypted). */
+@Serializable
+data class CpanelConfig(
+    val serverId: Long = 0L,
+    val host: String = "",
+    val port: Int = 2083,
+    val username: String = "",
+    val tokenEnc: String = "",
+    val whm: Boolean = false,
+    val whmPort: Int = 2087,
+    val whmUser: String = "root",
+    val whmTokenEnc: String = ""
+)
+
+/** A customer subscription managed locally on the device. */
+@Serializable
+data class Customer(
+    val id: String,
+    val name: String = "",
+    val contact: String = "",
+    val service: String = "",
+    val serverId: Long = 0L,
+    val amount: Long = 0L,
+    val startAt: Long = 0L,
+    val expireAt: Long = 0L,
+    val note: String = "",
+    val paid: Boolean = false,
+    val lastReminderAt: Long = 0L,
+    val createdAt: Long = 0L
+)
+
+/** Which server a home-screen widget shows. */
+@Serializable
+data class WidgetConfig(val widgetId: Int, val serverId: Long = 0L)
+
 /**
  * Persistent store for the extended tools. Uses a dedicated SharedPreferences file so
  * existing settings are untouched; a monotonically increasing [tick] flow lets Compose
@@ -129,6 +191,22 @@ object ToolSettings {
         if (!::prefs.isInitialized) {
             prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         }
+    }
+
+    // ---------- Cached UI language (widgets, workers, notification text) ----------
+
+    /** Called by the UI whenever the resolved language changes, so non-UI code can match it. */
+    fun setCachedLanguage(context: Context, code: String) {
+        val value = if (code == "en") "en" else "fa"
+        if (store(context).getString("ui_language", null) != value) {
+            store(context).edit().putString("ui_language", value).apply()
+        }
+    }
+
+    /** Applies the last UI language to [ir.driveb.app.i18n.CurrentLanguage] synchronously. */
+    fun applyCachedLanguage(context: Context) {
+        val value = if (store(context).getString("ui_language", null) == "en") "en" else "fa"
+        ir.driveb.app.i18n.CurrentLanguage.set(value)
     }
 
     private fun store(context: Context): SharedPreferences {
@@ -275,6 +353,70 @@ object ToolSettings {
     }
 
     fun telegramToken(context: Context): String = CryptoManager.decrypt(telegram(context).tokenEnc)
+
+    // ---------- Server stats cache (widget + health dashboard) ----------
+
+    fun stats(context: Context): List<ServerStatsSnapshot> =
+        readList(context, "server_stats", ServerStatsSnapshot.serializer())
+
+    fun statsFor(context: Context, serverId: Long): ServerStatsSnapshot? =
+        stats(context).firstOrNull { it.serverId == serverId }
+
+    fun saveStats(context: Context, snapshot: ServerStatsSnapshot) {
+        val list = stats(context).filterNot { it.serverId == snapshot.serverId } + snapshot
+        writeList(context, "server_stats", ServerStatsSnapshot.serializer(), list)
+    }
+
+    fun clearStats(context: Context, serverId: Long) {
+        val list = stats(context).filterNot { it.serverId == serverId }
+        writeList(context, "server_stats", ServerStatsSnapshot.serializer(), list)
+    }
+
+    // ---------- cPanel / WHM ----------
+
+    fun cpanel(context: Context): CpanelConfig {
+        val raw = store(context).getString("cpanel", null) ?: return CpanelConfig()
+        return runCatching { json.decodeFromString(CpanelConfig.serializer(), raw) }.getOrDefault(CpanelConfig())
+    }
+
+    fun saveCpanel(context: Context, config: CpanelConfig) {
+        runCatching { store(context).edit().putString("cpanel", json.encodeToString(CpanelConfig.serializer(), config)).apply() }
+        bump()
+    }
+
+    fun cpanelToken(context: Context): String = CryptoManager.decrypt(cpanel(context).tokenEnc)
+    fun whmToken(context: Context): String = CryptoManager.decrypt(cpanel(context).whmTokenEnc)
+
+    // ---------- Customers & subscriptions ----------
+
+    fun customers(context: Context): List<Customer> = readList(context, "customers", Customer.serializer())
+    fun saveCustomers(context: Context, list: List<Customer>) = writeList(context, "customers", Customer.serializer(), list)
+
+    // ---------- Home screen widgets (per widget id -> server id) ----------
+
+    fun widgetServerId(context: Context, widgetId: Int): Long =
+        store(context).getLong("widget_server_$widgetId", 0L)
+
+    fun setWidgetServerId(context: Context, widgetId: Int, serverId: Long) {
+        store(context).edit().putLong("widget_server_$widgetId", serverId).apply()
+        bump()
+    }
+
+    fun removeWidget(context: Context, widgetId: Int) {
+        store(context).edit().remove("widget_server_$widgetId").apply()
+        bump()
+    }
+
+    fun widgetIds(context: Context): List<Int> =
+        store(context).all.keys
+            .filter { it.startsWith("widget_server_") }
+            .mapNotNull { it.removePrefix("widget_server_").toIntOrNull() }
+            .sorted()
+
+    fun widgetServerIds(context: Context): Set<Long> =
+        widgetIds(context).mapNotNull { id ->
+            store(context).getLong("widget_server_$id", 0L).takeIf { it > 0L }
+        }.toSet()
 
     // ---------- Templates / default dirs ----------
 

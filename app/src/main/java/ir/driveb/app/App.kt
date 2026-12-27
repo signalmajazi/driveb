@@ -26,6 +26,7 @@ class App : Application() {
         super.onCreate()
         ConnectionManager.init(cacheDir)
         ToolSettings.init(this)
+        runCatching { ToolSettings.applyCachedLanguage(this) }
         runCatching { StreamProxy.init(this) }
         runCatching { ToolsWorkers.ensureScheduled(this) }
         val database = AppDatabase.get(this)

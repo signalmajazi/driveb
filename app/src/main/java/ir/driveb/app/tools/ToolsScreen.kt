@@ -1,5 +1,6 @@
 package ir.driveb.app.tools
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,7 +65,8 @@ import ir.driveb.app.ui.theme.Teal
 enum class ToolsPage {
     HUB, VPS_PICKER, MONITORS, ALERTS, BACKUP, SYNC, AUTO_UPLOAD, FXP,
     NET_TOOLS, SITE_REPORT, CLOUDFLARE, GLOBAL_SEARCH, DIFF, CRYPTO, QR, TOTP,
-    PROFILES, LOCKED_SERVERS, ENCRYPTED_BACKUP, INTEGRATIONS
+    PROFILES, LOCKED_SERVERS, ENCRYPTED_BACKUP, INTEGRATIONS,
+    CPANEL, CUSTOMERS, HEALTH
 }
 
 @Composable
@@ -79,6 +81,11 @@ fun ToolsScreen(
     val context = LocalContext.current
     val app = context.applicationContext as App
     val servers by app.serverRepository.servers.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    // Hardware/gesture back inside a tool page returns to the tools hub first.
+    BackHandler(enabled = page != ToolsPage.HUB) {
+        page = ToolsPage.HUB
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         toolStateHolder.SaveableStateProvider(page.name) {
@@ -109,6 +116,9 @@ fun ToolsScreen(
             ToolsPage.LOCKED_SERVERS -> LockedServersScreen(servers = servers, onBack = { page = ToolsPage.HUB })
             ToolsPage.ENCRYPTED_BACKUP -> EncryptedBackupScreen(onBack = { page = ToolsPage.HUB })
             ToolsPage.INTEGRATIONS -> IntegrationsScreen(onBack = { page = ToolsPage.HUB })
+            ToolsPage.CPANEL -> CpanelScreen(onBack = { page = ToolsPage.HUB })
+            ToolsPage.CUSTOMERS -> CustomersScreen(servers = servers, onBack = { page = ToolsPage.HUB })
+            ToolsPage.HEALTH -> HealthDashboardScreen(servers = servers, onBack = { page = ToolsPage.HUB })
         }
         }
     }
@@ -135,6 +145,27 @@ private fun ToolsHub(onOpen: (ToolsPage) -> Unit) {
                     title = tr("Server panel (SSH)", "پنل سرور (SSH)"),
                     subtitle = tr("Terminal, live dashboard, processes, services, logs, firewall, users, cron, MySQL, disk and grep", "ترمینال، داشبورد زنده، پروسه‌ها، سرویس‌ها، لاگ‌ها، فایروال، کاربران، کرون، MySQL، دیسک و جستجو در فایل‌ها"),
                     onClick = { onOpen(ToolsPage.VPS_PICKER) }
+                )
+                HubDivider()
+                HubRow(
+                    icon = Icons.Rounded.MonitorHeart,
+                    title = tr("Server health dashboard", "داشبورد سلامت سرورها"),
+                    subtitle = tr("CPU, RAM, disk, load and uptime of all SSH servers at a glance", "CPU، رم، دیسک، بار و آپ‌تایم همه سرورهای SSH در یک نگاه"),
+                    onClick = { onOpen(ToolsPage.HEALTH) }
+                )
+                HubDivider()
+                HubRow(
+                    icon = Icons.Rounded.CloudQueue,
+                    title = tr("cPanel & WHM", "cPanel و WHM"),
+                    subtitle = tr("Domains, mailboxes, databases and hosting accounts with an API token", "دامنه‌ها، ایمیل‌ها، دیتابیس‌ها و حساب‌های هاستینگ با توکن API"),
+                    onClick = { onOpen(ToolsPage.CPANEL) }
+                )
+                HubDivider()
+                HubRow(
+                    icon = Icons.Rounded.ManageAccounts,
+                    title = tr("Customers & subscriptions", "مشتریان و اشتراک‌ها"),
+                    subtitle = tr("Track plans, expiry dates, payments and export CSV", "پیگیری پلن‌ها، تاریخ انقضا، پرداخت‌ها و خروجی CSV"),
+                    onClick = { onOpen(ToolsPage.CUSTOMERS) }
                 )
             }
 

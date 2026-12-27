@@ -3,14 +3,18 @@ package ir.driveb.app.tools
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequest
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import ir.driveb.app.App
 import ir.driveb.app.i18n.tr
 import ir.driveb.app.i18n.trNumber
+import ir.driveb.app.model.ProtocolType
 import ir.driveb.app.vps.SshManager
 import ir.driveb.app.vps.VpsCommands
+import ir.driveb.app.widget.WidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Calendar
@@ -26,6 +30,8 @@ object ToolsWorkers {
     private const val WORK_ALERTS = "driveb_server_alerts"
     private const val WORK_SCHEDULES = "driveb_scheduled_backups"
     private const val WORK_AUTO_UPLOAD = "driveb_auto_upload"
+    private const val WORK_STATS = "driveb_stats_widgets"
+    private const val WORK_WIDGET_REFRESH = "driveb_widget_refresh"
 
     fun ensureScheduled(context: Context) {
         val app = context.applicationContext
@@ -41,8 +47,23 @@ object ToolsWorkers {
             enqueue(WORK_ALERTS, AlertWorker::class.java)
             enqueue(WORK_SCHEDULES, ScheduleWorker::class.java)
             enqueue(WORK_AUTO_UPLOAD, AutoUploadWorker::class.java)
+            enqueue(WORK_STATS, StatsWorker::class.java)
         }
     }
+
+    /** One-time refresh requested by a widget update; keeps an already pending refresh. */
+    fun refreshWidgetsNow(context: Context) {
+        runCatching {
+            val request = OneTimeWorkRequest.Builder(WidgetRefreshWorker::class.java).build()
+            WorkManager.getInstance(context.applicationContext)
+                .enqueueUniqueWork(WORK_WIDGET_REFRESH, ExistingWorkPolicy.KEEP, request)
+        }
+    }
+}
+
+/** Matches the UI language in background workers, widgets and notifications. */
+private fun applyLanguage(context: Context) {
+    runCatching { ToolSettings.applyCachedLanguage(context) }
 }
 
 private fun notificationId(text: String): Int = (text.hashCode() and 0x7fffffff) % 100000
@@ -60,6 +81,7 @@ class MonitorWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         runCatching {
             val context = applicationContext
+            applyLanguage(context)
             val list = ToolSettings.monitors(context)
             if (list.isEmpty()) return@runCatching
             val now = System.currentTimeMillis()
@@ -122,6 +144,7 @@ class AlertWorker(appContext: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         runCatching {
             val context = applicationContext
+            applyLanguage(context)
             val app = context as? App ?: return@runCatching
             val configs = ToolSettings.alerts(context)
             if (configs.isEmpty()) return@runCatching
@@ -143,6 +166,7 @@ class AlertWorker(appContext: Context, params: WorkerParameters) : CoroutineWork
                     continue
                 }
                 val o = VpsCommands.parseOverview(result.output)
+                runCatching { ToolSettings.saveStats(context, ServerStats.fromOverview(server, o, now)) }
                 val cpu = o.cpuPercent
                 val mem = o.memPercent * 100.0
                 val disk = o.diskPercent * 100.0
@@ -169,7 +193,52 @@ class AlertWorker(appContext: Context, params: WorkerParameters) : CoroutineWork
                 )
             }
             ToolSettings.saveAlerts(context, updated)
+            runCatching { WidgetProvider.updateAll(context) }
         }
+        Result.success()
+    }
+}
+
+/**
+ * Periodic background monitoring for widgets and alert-enabled servers, plus daily
+ * subscription expiry reminders and a widget redraw.
+ */
+class StatsWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        runCatching {
+            val context = applicationContext
+            applyLanguage(context)
+            val app = context as? App ?: return@runCatching
+            val ids = buildSet {
+                addAll(ToolSettings.widgetServerIds(context))
+                addAll(ToolSettings.alerts(context).filter { it.enabled }.map { it.serverId })
+            }
+            for (id in ids) {
+                val server = runCatching { app.serverRepository.get(id) }.getOrNull() ?: continue
+                if (server.protocol != ProtocolType.SFTP) continue
+                runCatching { ServerStats.refresh(context, server, 15_000) }
+            }
+            runCatching { WidgetProvider.updateAll(context) }
+            runCatching { CustomerReminders.runIfDue(context) }
+        }
+        Result.success()
+    }
+}
+
+/** Refreshes the servers shown by home-screen widgets right after the system requests an update. */
+class WidgetRefreshWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        runCatching {
+            val context = applicationContext
+            applyLanguage(context)
+            val app = context as? App ?: return@runCatching
+            for (id in ToolSettings.widgetServerIds(context)) {
+                val server = runCatching { app.serverRepository.get(id) }.getOrNull() ?: continue
+                if (server.protocol != ProtocolType.SFTP) continue
+                runCatching { ServerStats.refresh(context, server, 15_000) }
+            }
+        }
+        runCatching { WidgetProvider.updateAll(applicationContext) }
         Result.success()
     }
 }
@@ -179,6 +248,7 @@ class ScheduleWorker(appContext: Context, params: WorkerParameters) : CoroutineW
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         runCatching {
             val context = applicationContext
+            applyLanguage(context)
             val app = context as? App ?: return@runCatching
             val schedules = ToolSettings.schedules(context)
             if (schedules.isEmpty()) return@runCatching
@@ -226,6 +296,7 @@ class AutoUploadWorker(appContext: Context, params: WorkerParameters) : Coroutin
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         runCatching {
             val context = applicationContext
+            applyLanguage(context)
             val app = context as? App ?: return@runCatching
             val configs = ToolSettings.autoUploads(context)
             if (configs.isEmpty()) return@runCatching

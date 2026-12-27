@@ -57,6 +57,17 @@ data class VpsHealth(
 
 data class DiskEntry(val path: String, val sizeKb: Long)
 
+/** One listening socket from `ss -tulpn` / `netstat -tulpn`. */
+data class VpsPort(
+    val protocol: String,
+    val address: String,
+    val port: String,
+    val process: String = ""
+)
+
+/** One network interface from `/proc/net/dev`. */
+data class VpsNetInterface(val name: String, val rxBytes: Long, val txBytes: Long)
+
 /** Command builders and output parsers for the SSH server panel. */
 object VpsCommands {
 
@@ -196,6 +207,10 @@ object VpsCommands {
         echo "##PORTS"; (ss -tulpn 2>/dev/null || netstat -tulpn 2>/dev/null) | head -n 50
         echo "##UPDATES"; (apt list --upgradable 2>/dev/null | tail -n +2 | head -n 80)
     """.trimIndent()
+
+    val PORTS: String = "export LC_ALL=C; (ss -tulpnH 2>/dev/null || netstat -tulpn 2>/dev/null) | head -n 120"
+
+    val NETWORK: String = "export LC_ALL=C; cat /proc/net/dev 2>/dev/null"
 
     fun diskUsage(path: String): String =
         "export LC_ALL=C; du -xk --max-depth=1 -- ${SshManager.shQuote(path)} 2>/dev/null | sort -n | tail -n 40"
@@ -340,6 +355,66 @@ object VpsCommands {
             val bytes = line.substring(0, idx).trim().toLongOrNull() ?: return@mapNotNull null
             DiskEntry(line.substring(idx + 1).trim(), bytes / 1024L)
         }.toList()
+
+    fun parsePorts(output: String): List<VpsPort> {
+        val seen = HashSet<String>()
+        val list = ArrayList<VpsPort>()
+        for (raw in output.lineSequence()) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            val lower = line.lowercase()
+            if (lower.startsWith("proto") || lower.startsWith("netid") || lower.startsWith("active")) continue
+            val tokens = line.split(Regex("\\s+"))
+            if (tokens.size < 5) continue
+            val proto = tokens[0].lowercase().removeSuffix("6")
+            if (proto != "tcp" && proto != "udp") continue
+            // ss:  tcp LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=1,fd=6))
+            // netstat: tcp 0 0 0.0.0.0:80 0.0.0.0:* LISTEN 123/nginx
+            val isNetstat = tokens[1].toIntOrNull() != null
+            if (!isNetstat && tokens[1].uppercase() != "LISTEN" && tokens[1].uppercase() != "UNCONN") continue
+            if (isNetstat && tokens.none { it.equals("LISTEN", ignoreCase = true) }) continue
+            val localIdx = if (isNetstat) 3 else 4
+            val local = tokens.getOrNull(localIdx) ?: continue
+            if (!local.contains(':')) continue
+            val port = local.substringAfterLast(':').trim()
+            if (port.isEmpty() || port.toIntOrNull() == null) continue
+            val address = local.substringBeforeLast(':').trim().ifEmpty { "*" }
+            var process = ""
+            val quoted = Regex("\"([^\"]+)\"").find(line)?.groupValues?.getOrNull(1)
+            if (quoted != null) {
+                process = quoted
+            } else if (isNetstat) {
+                val procToken = tokens.getOrNull(tokens.size - 1).orEmpty()
+                if (procToken.contains('/')) process = procToken.substringAfter('/')
+            } else {
+                val users = line.indexOf("users:(")
+                if (users >= 0) {
+                    val open = line.indexOf('(', users + 7)
+                    process = line.substring(open.coerceAtLeast(users) + 1).substringBefore(')').trim()
+                }
+            }
+            val key = "$proto|$address|$port|$process"
+            if (seen.add(key)) list.add(VpsPort(proto, address, port, process.trim()))
+        }
+        return list
+    }
+
+    fun parseNet(output: String): List<VpsNetInterface> {
+        val list = ArrayList<VpsNetInterface>()
+        for (raw in output.lineSequence()) {
+            val line = raw.trim()
+            val colon = line.indexOf(':')
+            if (colon <= 0) continue
+            val name = line.substring(0, colon).trim()
+            if (name.isEmpty() || name.contains('|')) continue
+            val parts = line.substring(colon + 1).trim().split(Regex("\\s+"))
+            if (parts.size < 10) continue
+            val rx = parts[0].toLongOrNull() ?: continue
+            val tx = parts[8].toLongOrNull() ?: continue
+            if (list.none { it.name == name }) list.add(VpsNetInterface(name, rx, tx))
+        }
+        return list
+    }
 
     /**
      * Parse a `tail`/`journalctl` output plus its exit code and return a readable error

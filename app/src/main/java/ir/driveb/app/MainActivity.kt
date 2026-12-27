@@ -1,5 +1,6 @@
 package ir.driveb.app
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -99,6 +100,7 @@ import ir.driveb.app.ui.theme.DriveBTheme
 import ir.driveb.app.ui.theme.HeaderGradientDark
 import ir.driveb.app.ui.theme.HeaderGradientLight
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -106,6 +108,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleDeepLink(intent)
         enableEdgeToEdge()
         val app = application as App
         setContent {
@@ -124,6 +127,7 @@ class MainActivity : FragmentActivity() {
             val language = AppLanguage.resolve(settings.language, systemLanguage)
             // Keep the process-wide language in sync before children read it.
             CurrentLanguage.set(language)
+            LaunchedEffect(language) { ToolSettings.setCachedLanguage(this@MainActivity, language) }
             val layoutDirection = if (AppLanguage.isRtl(language)) LayoutDirection.Rtl else LayoutDirection.Ltr
             DriveBTheme(darkTheme = darkTheme, accentKey = settings.accent) {
                 CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
@@ -140,7 +144,36 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLink(intent)
+    }
+
+    /** Widget taps carry EXTRA_OPEN_VPS; notifications may carry EXTRA_OPEN_TAB. */
+    private fun handleDeepLink(intent: Intent?) {
+        if (intent == null) return
+        val vps = intent.getLongExtra(EXTRA_OPEN_VPS, 0L)
+        val tabName = intent.getStringExtra(EXTRA_OPEN_TAB).orEmpty()
+        if (vps > 0L || tabName.isNotBlank()) {
+            deepLink.value = DeepLink(vpsServerId = vps, tab = tabName)
+            intent.removeExtra(EXTRA_OPEN_VPS)
+            intent.removeExtra(EXTRA_OPEN_TAB)
+        }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_VPS = "open_vps"
+        const val EXTRA_OPEN_TAB = "open_tab"
+
+        /** Set by [handleDeepLink] and consumed once by AppRoot. */
+        val deepLink = MutableStateFlow(DeepLink())
+    }
 }
+
+/** In-app navigation request coming from a widget or notification. */
+data class DeepLink(val vpsServerId: Long = 0L, val tab: String = "")
 
 @Composable
 private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
@@ -218,6 +251,27 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var editServerId by rememberSaveable { mutableStateOf(0L) }
 
+    // Widget / notification deep links: open a server panel or switch tab once.
+    var pendingDeepVps by remember { mutableStateOf(-1L) }
+    val deepLink by MainActivity.deepLink.collectAsStateWithLifecycle()
+    LaunchedEffect(deepLink) {
+        val link = deepLink
+        if (link.tab == "tools") tab = AppTab.TOOLS.ordinal
+        if (link.vpsServerId > 0L) {
+            val id = link.vpsServerId
+            val lockedServer = lockActive && id in ToolSettings.lockedServers(app)
+            if (lockedServer) {
+                pendingDeepVps = id
+                usePin = false
+                biometricError = null
+                locked = true
+            } else {
+                vpsServerId = id
+            }
+        }
+        if (link != DeepLink()) MainActivity.deepLink.value = DeepLink()
+    }
+
     // Multiple open servers kept as tabs (ids stored as a comma-separated list).
     var openTabsCsv by rememberSaveable { mutableStateOf("") }
 
@@ -242,6 +296,10 @@ private fun AppRoot(app: App, settings: AppSettings, darkTheme: Boolean) {
         biometricError = null
         usePin = false
         locked = false
+        if (pendingDeepVps > 0L) {
+            vpsServerId = pendingDeepVps
+            pendingDeepVps = -1L
+        }
     }
 
     fun verifyCode(code: String, storedHash: String, isPattern: Boolean): Boolean {

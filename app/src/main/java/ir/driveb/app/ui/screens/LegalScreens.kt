@@ -324,26 +324,6 @@ fun PrivacyScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun EmailBox() {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        SelectionContainer {
-            Text(
-                text = SUPPORT_EMAIL,
-                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 14.dp)
-            )
-        }
-    }
-}
-
-@Composable
 private fun EmailButton() {
     val context = androidx.compose.ui.platform.LocalContext.current
     SoftButton(
@@ -366,9 +346,7 @@ fun SupportScreen(
         onBack = onBack
     ) {
         SectionCard {
-            SectionHeader(tr("Support email", "ایمیل پشتیبانی"), Icons.Rounded.SupportAgent)
-            Spacer(Modifier.height(10.dp))
-            EmailBox()
+            SectionHeader(tr("Support email", "پشتیبانی"), Icons.Rounded.SupportAgent)
             Spacer(Modifier.height(12.dp))
             SoftButton(
                 text = tr("Email support", "ارسال ایمیل به پشتیبانی"),
@@ -376,13 +354,13 @@ fun SupportScreen(
                 icon = Icons.Rounded.Email,
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Paragraph(
                 tr(
                     "For bug reports, feature requests or questions about how the app works, tap the button above to open your " +
-                        "email app with the support address and a ready-made subject. If no email app is installed, copy the address above and use it in a browser.",
+                        "email app with the support address and a ready-made subject.",
                     "برای گزارش خطا، پیشنهاد قابلیت جدید یا سؤال درباره کارکرد برنامه، روی دکمه بالا بزنید تا برنامه ایمیل، " +
-                        "ایمیل پشتیبانی را با موضوع آماده باز کند. اگر برنامه ایمیل روی گوشی نصب نباشد، آدرس بالا را کپی و در مرورگر باز کنید."
+                        "ایمیل پشتیبانی را با موضوع آماده باز کند."
                 )
             )
         }
