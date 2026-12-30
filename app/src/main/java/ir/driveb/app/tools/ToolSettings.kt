@@ -20,8 +20,21 @@ data class MonitorConfig(
     val lastCheckedAt: Long = 0L,
     val lastError: String = "",
     val certExpiresAt: Long = 0L,
-    val latencyMs: Long = 0L
-)
+    val latencyMs: Long = 0L,
+    /** Consecutive real site failures (network/DNS failures are not counted). */
+    val failCount: Int = 0,
+    /** True once the "down" alert has been sent, so the alert fires only once per outage. */
+    val downNotified: Boolean = false,
+    /** True when the last probe could not run because the device network/DNS was unavailable. */
+    val networkError: Boolean = false,
+    /** Localized text of the network-side error shown instead of "Down". */
+    val lastNetworkError: String = ""
+) {
+    companion object {
+        /** Consecutive failed probes required before a site is treated as down. */
+        const val DOWN_THRESHOLD = 2
+    }
+}
 
 @Serializable
 data class ServerAlertConfig(

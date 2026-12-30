@@ -76,7 +76,87 @@ private fun todayStart(now: Long): Long = Calendar.getInstance().apply {
     set(Calendar.MILLISECOND, 0)
 }.timeInMillis
 
-/** Checks uptime/SSL monitors and notifies when a site goes down or its certificate is about to expire. */
+/**
+ * Probes a monitor and, on a real site failure, confirms once after a short pause.
+ * Network/DNS failures are returned immediately without retrying.
+ */
+suspend fun probeConfirmed(url: String): ProbeResult? {
+    val first = runCatching { NetTools.probe(url) }.getOrNull() ?: return null
+    if (first.ok || first.networkError) return first
+    kotlinx.coroutines.delay(3000)
+    val second = runCatching { NetTools.probe(url) }.getOrNull()
+    return if (second != null && (second.ok || second.networkError)) second else first
+}
+
+enum class MonitorAlert { NONE, DOWN, RECOVERED }
+
+/**
+ * Applies one probe result to a monitor. Shared by the background worker and the
+ * manual "check all" button so both behave identically.
+ *
+ * - A network/DNS failure leaves the site state untouched (it only records that the
+ *   device could not reach the internet), so it never produces a "site is down" alert.
+ * - Real failures increment [MonitorConfig.failCount]; the site is only marked down
+ *   after [MonitorConfig.DOWN_THRESHOLD] consecutive failures.
+ */
+fun applyProbe(m: MonitorConfig, r: ProbeResult?, now: Long): MonitorConfig {
+    if (r == null || r.networkError) {
+        val netText = r?.error.orEmpty().ifBlank { tr("Network unavailable", "اینترنت در دسترس نیست") }
+        return m.copy(
+            lastCheckedAt = now,
+            networkError = true,
+            lastNetworkError = netText
+        )
+    }
+    if (r.ok) {
+        return m.copy(
+            lastOk = true,
+            lastStatus = r.status,
+            lastCheckedAt = now,
+            lastError = "",
+            certExpiresAt = r.certExpiresAt,
+            latencyMs = r.latencyMs,
+            failCount = 0,
+            networkError = false,
+            lastNetworkError = ""
+        )
+    }
+    val fails = m.failCount + 1
+    return m.copy(
+        lastOk = fails < MonitorConfig.DOWN_THRESHOLD,
+        lastStatus = r.status,
+        lastCheckedAt = now,
+        lastError = r.error.ifBlank { tr("Connection failed", "اتصال ناموفق") },
+        certExpiresAt = r.certExpiresAt,
+        latencyMs = r.latencyMs,
+        failCount = fails,
+        networkError = false,
+        lastNetworkError = ""
+    )
+}
+
+/**
+ * Decides which alert (if any) the transition from [before] to [after] should send.
+ * DOWN fires once when the failure threshold is reached; RECOVERED fires once when a
+ * previously notified outage ends.
+ */
+fun monitorAlert(before: MonitorConfig, after: MonitorConfig): MonitorAlert {
+    if (after.networkError) return MonitorAlert.NONE
+    if (after.lastOk) {
+        return if (before.downNotified) MonitorAlert.RECOVERED else MonitorAlert.NONE
+    }
+    if (after.failCount >= MonitorConfig.DOWN_THRESHOLD && !before.downNotified) return MonitorAlert.DOWN
+    return MonitorAlert.NONE
+}
+
+/**
+ * Checks uptime/SSL monitors and notifies when a site goes down or its certificate is about to expire.
+ *
+ * A single failed probe is never enough for a "site is down" alert:
+ * - DNS / device-network failures are shown as "network unavailable" and never as the site being down.
+ * - A site must fail [MonitorConfig.DOWN_THRESHOLD] consecutive checks before the down alert is sent.
+ * - When the site comes back after a notified outage, a recovery message is sent.
+ */
 class MonitorWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         runCatching {
@@ -91,24 +171,36 @@ class MonitorWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
                     updated.add(m)
                     continue
                 }
-                val result = runCatching { NetTools.probe(m.url) }.getOrNull()
-                val ok = result?.ok == true
-                val status = result?.status ?: 0
-                val latency = result?.latencyMs ?: 0L
-                val cert = result?.certExpiresAt ?: 0L
-                val error = result?.error.orEmpty()
+                val result = probeConfirmed(m.url)
+                val next = applyProbe(m, result, now)
+                val alert = monitorAlert(m, next)
+                val saved = next.copy(
+                    downNotified = when (alert) {
+                        MonitorAlert.DOWN -> true
+                        MonitorAlert.RECOVERED -> false
+                        else -> next.downNotified
+                    }
+                )
                 val label = m.name.ifBlank { m.url }
-                if (m.lastOk && !ok && m.lastCheckedAt > 0L) {
+                if (alert == MonitorAlert.DOWN) {
                     Notifications.show(
                         context,
                         notificationId("monitor|${m.id}"),
                         "DriveB • $label",
-                        tr("Site is down: $error", "سایت از دسترس خارج شد: $error")
+                        tr("Site is down: ${saved.lastError}", "سایت از دسترس خارج شد: ${saved.lastError}")
                     )
-                    sendTelegramIfEnabled(context, tr("⚠️ $label is down: $error", "⚠️ $label از دسترس خارج شد: $error"))
+                    sendTelegramIfEnabled(context, tr("⚠️ $label is down: ${saved.lastError}", "⚠️ $label از دسترس خارج شد: ${saved.lastError}"))
+                } else if (alert == MonitorAlert.RECOVERED) {
+                    Notifications.show(
+                        context,
+                        notificationId("monitor|${m.id}"),
+                        "DriveB • $label",
+                        tr("Site is back online", "سایت دوباره در دسترس شد")
+                    )
+                    sendTelegramIfEnabled(context, tr("✅ $label is back online", "✅ $label دوباره در دسترس شد"))
                 }
-                if (ok && cert > 0L) {
-                    val daysLeft = (cert - now) / 86_400_000L
+                if (saved.lastOk && saved.certExpiresAt > 0L) {
+                    val daysLeft = (saved.certExpiresAt - now) / 86_400_000L
                     val notifiedKey = "cert_notified_${m.id}"
                     val prefs = context.getSharedPreferences("driveb_tools_runtime", Context.MODE_PRIVATE)
                     val lastNotified = prefs.getLong(notifiedKey, 0L)
@@ -122,16 +214,7 @@ class MonitorWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
                         prefs.edit().putLong(notifiedKey, now).apply()
                     }
                 }
-                updated.add(
-                    m.copy(
-                        lastOk = ok,
-                        lastStatus = status,
-                        lastCheckedAt = now,
-                        lastError = if (ok) "" else error.ifBlank { tr("Connection failed", "اتصال ناموفق") },
-                        certExpiresAt = cert,
-                        latencyMs = latency
-                    )
-                )
+                updated.add(saved)
             }
             ToolSettings.saveMonitors(context, updated)
         }

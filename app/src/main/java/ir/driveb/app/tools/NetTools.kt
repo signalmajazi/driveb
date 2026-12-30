@@ -43,7 +43,9 @@ data class ProbeResult(
     val status: Int,
     val latencyMs: Long,
     val error: String,
-    val certExpiresAt: Long
+    val certExpiresAt: Long,
+    /** True when the probe never reached the site because the device network/DNS failed. */
+    val networkError: Boolean = false
 )
 
 data class SiteReport(
@@ -286,10 +288,33 @@ object NetTools {
             val ok = status in 200..399
             ProbeResult(ok, status, elapsed, if (ok) "" else "HTTP $status", certExpires)
         } catch (e: Exception) {
-            ProbeResult(false, 0, System.currentTimeMillis() - started, e.message ?: e.javaClass.simpleName, 0)
+            ProbeResult(
+                false,
+                0,
+                System.currentTimeMillis() - started,
+                e.message ?: e.javaClass.simpleName,
+                0,
+                networkError = isNetworkFailure(e)
+            )
         } finally {
             runCatching { conn?.disconnect() }
         }
+    }
+
+    /**
+     * True when the exception is caused by the device's own network or DNS resolver
+     * (for example "Unable to resolve host ... No address associated with hostname"),
+     * not by the website. Such failures must never be reported as the site being down.
+     */
+    fun isNetworkFailure(e: Throwable): Boolean {
+        if (e is java.net.UnknownHostException || e is java.net.NoRouteToHostException) return true
+        val msg = e.message.orEmpty().lowercase(Locale.US)
+        return msg.contains("unable to resolve host") ||
+            msg.contains("no address associated with hostname") ||
+            msg.contains("unknownhost") ||
+            msg.contains("failed to resolve") ||
+            msg.contains("network is unreachable") ||
+            msg.contains("no route to host")
     }
 
     fun formatCertDate(millis: Long): String =

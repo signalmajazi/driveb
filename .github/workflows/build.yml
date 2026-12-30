@@ -71,8 +71,8 @@ jobs:
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" dist/DriveB.apk dist/DriveB.aab \
             --target "$GITHUB_SHA" \
-            --title "DriveB 1.9.3 (build ${GITHUB_RUN_NUMBER})" \
-            --notes "فایل APK امضاشده و AAB نسخه DriveB 1.9.3 — build ${GITHUB_RUN_NUMBER} — versionCode $((1000 + GITHUB_RUN_NUMBER)) — رفع کامل خطای «بارگذاری نمی‌شود» ابزارک (حذف View غیرمجاز در RemoteViews و استفاده از RelativeLayout)، دکمه مداد برای تغییر سرور ابزارک بدون حذف و اضافه کردن دوباره، تازه‌سازی فوری آمار پس از تغییر سرور، و متن‌های راهنمای بهتر" \
+            --title "DriveB 1.9.4 (build ${GITHUB_RUN_NUMBER})" \
+            --notes "فایل APK امضاشده و AAB نسخه DriveB 1.9.4 — build ${GITHUB_RUN_NUMBER} — versionCode $((1000 + GITHUB_RUN_NUMBER)) — رفع هشدار نادرست «از دسترس خارج شده»: خطای DNS/اینترنت گوشی دیگر به‌عنوان خرابی سایت اعلام نمی‌شود، سایت فقط بعد از دو بررسی ناموفق واقعی (با یک تأیید مجدد کوتاه) خارج از دسترس اعلام می‌شود، اعلان بازگشت سایت پس از وصل شدن دوباره، و نمایش وضعیت «اینترنت در دسترس نیست» به‌جای «خارج از دسترس»" \
             --latest
           gh release list --limit 100 --json tagName -q '.[].tagName' | while read -r old; do
             if [ -n "$old" ] && [ "$old" != "$TAG" ]; then

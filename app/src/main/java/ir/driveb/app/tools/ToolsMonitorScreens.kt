@@ -66,15 +66,15 @@ fun MonitorsScreen(onBack: () -> Unit) {
                 list.map { m ->
                     if (!m.enabled) m
                     else {
-                        val r = runCatching { NetTools.probe(m.url) }.getOrNull()
-                        val ok = r?.ok == true
-                        m.copy(
-                            lastOk = ok,
-                            lastStatus = r?.status ?: 0,
-                            lastCheckedAt = now,
-                            lastError = if (ok) "" else (r?.error ?: tr("Connection failed", "اتصال ناموفق")),
-                            certExpiresAt = r?.certExpiresAt ?: 0L,
-                            latencyMs = r?.latencyMs ?: 0L
+                        val r = probeConfirmed(m.url)
+                        val updated = applyProbe(m, r, now)
+                        val alert = monitorAlert(m, updated)
+                        updated.copy(
+                            downNotified = when (alert) {
+                                MonitorAlert.DOWN -> true
+                                MonitorAlert.RECOVERED -> false
+                                else -> updated.downNotified
+                            }
                         )
                     }
                 }
@@ -154,12 +154,24 @@ fun MonitorsScreen(onBack: () -> Unit) {
                 }
                 ToolGap(6)
                 SwitchRow(
-                    title = if (m.lastOk) tr("Up", "در دسترس") else tr("Down", "خارج از دسترس"),
+                    title = when {
+                        m.networkError -> tr("Network unavailable", "اینترنت در دسترس نیست")
+                        m.lastOk -> tr("Up", "در دسترس")
+                        else -> tr("Down", "خارج از دسترس")
+                    },
                     checked = m.enabled,
                     onCheckedChange = { on -> save(list.map { if (it.id == m.id) it.copy(enabled = on) else it }) },
                     subtitle = when {
                         m.lastCheckedAt == 0L -> tr("Not checked yet", "هنوز بررسی نشده")
+                        m.networkError -> tr(
+                            "Your connection or DNS failed; the site was not checked",
+                            "اتصال یا DNS دستگاه در دسترس نبود؛ وضعیت سایت بررسی نشد"
+                        )
                         m.lastOk -> tr("HTTP ${m.lastStatus} • ${m.latencyMs} ms", "HTTP ${m.lastStatus} • ${trNumber(m.latencyMs)} میلی‌ثانیه")
+                        m.failCount < MonitorConfig.DOWN_THRESHOLD -> tr(
+                            "Connection failed (${m.failCount} of ${MonitorConfig.DOWN_THRESHOLD}), waiting to confirm",
+                            "اتصال ناموفق (${trNumber(m.failCount.toLong())} از ${trNumber(MonitorConfig.DOWN_THRESHOLD.toLong())})، در انتظار تأیید"
+                        )
                         else -> tr(m.lastError.ifBlank { "Error" }, m.lastError.ifBlank { "خطا" })
                     }
                 )

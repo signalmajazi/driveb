@@ -28,7 +28,7 @@ android {
         // install over older ones without uninstalling.
         val ciVersionCode = (project.findProperty("versionCodeOverride") as String?)?.toIntOrNull()
         versionCode = ciVersionCode ?: 1
-        versionName = "1.9.3"
+        versionName = "1.9.4"
         vectorDrawables {
             useSupportLibrary = true
         }
