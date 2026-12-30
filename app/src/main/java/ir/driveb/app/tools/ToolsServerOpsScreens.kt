@@ -269,11 +269,11 @@ fun DownloadsScreen(servers: List<ServerConfig>, onBack: () -> Unit) {
                 runCatching {
                     val cmd = when (manager) {
                         "qbit" -> {
-                            val c = cfg ?: DownloadManagerSettings(s.serverId)
+                            val c = cfg ?: DownloadManagerSettings(s.id)
                             ServerOpsCommands.qbitList(c.qbitPort, c.qbitScheme, c.qbitUser, secretOf(c.qbitPassEnc))
                         }
                         "transmission" -> {
-                            val c = cfg ?: DownloadManagerSettings(s.serverId)
+                            val c = cfg ?: DownloadManagerSettings(s.id)
                             ServerOpsCommands.transmissionList(c.transUser, secretOf(c.transPassEnc))
                         }
                         else -> ServerOpsCommands.aria2List(secretOf(cfg?.aria2SecretEnc.orEmpty()))
@@ -308,11 +308,11 @@ fun DownloadsScreen(servers: List<ServerConfig>, onBack: () -> Unit) {
                 runCatching {
                     val cmd = when (manager) {
                         "qbit" -> {
-                            val c = cfg ?: DownloadManagerSettings(s.serverId)
+                            val c = cfg ?: DownloadManagerSettings(s.id)
                             ServerOpsCommands.qbitAdd(link, dir.ifBlank { c.defaultDir }, c.qbitPort, c.qbitScheme, c.qbitUser, secretOf(c.qbitPassEnc))
                         }
                         "transmission" -> {
-                            val c = cfg ?: DownloadManagerSettings(s.serverId)
+                            val c = cfg ?: DownloadManagerSettings(s.id)
                             ServerOpsCommands.transmissionAdd(link, dir.ifBlank { c.defaultDir }, c.transUser, secretOf(c.transPassEnc))
                         }
                         else -> ServerOpsCommands.aria2Add(link, dir, secretOf(cfg?.aria2SecretEnc.orEmpty()), filename.trim())
@@ -338,11 +338,11 @@ fun DownloadsScreen(servers: List<ServerConfig>, onBack: () -> Unit) {
                 runCatching {
                     val cmd = when (item.manager) {
                         "qbit" -> {
-                            val c = cfg ?: DownloadManagerSettings(s.serverId)
+                            val c = cfg ?: DownloadManagerSettings(s.id)
                             ServerOpsCommands.qbitAction(act, item.id, c.qbitPort, c.qbitScheme, c.qbitUser, secretOf(c.qbitPassEnc))
                         }
                         "transmission" -> {
-                            val c = cfg ?: DownloadManagerSettings(s.serverId)
+                            val c = cfg ?: DownloadManagerSettings(s.id)
                             ServerOpsCommands.transmissionAction(act, item.id, c.transUser, secretOf(c.transPassEnc))
                         }
                         else -> {
@@ -1005,7 +1005,7 @@ fun CertsScreen(servers: List<ServerConfig>, onBack: () -> Unit) {
                 busy = true
                 scope.launch {
                     val r = withContext(Dispatchers.IO) { runCatching { SshManager.exec(s, ServerOpsCommands.leStatus(useSudo), 30_000) }.getOrNull() }
-                    statusText = r?.text.ifBlank { tr("Could not connect to the server.", "اتصال به سرور برقرار نشد.") }
+                    statusText = r?.text?.ifBlank { tr("Could not connect to the server.", "اتصال به سرور برقرار نشد.") } ?: tr("Could not connect to the server.", "اتصال به سرور برقرار نشد.")
                     busy = false
                 }
             }, enabled = !busy)
@@ -1421,7 +1421,7 @@ fun BatchScreen(servers: List<ServerConfig>, onBack: () -> Unit) {
             sshServers.forEach { s ->
                 SwitchRow(
                     title = s.name.ifBlank { s.host },
-                    subtitle = "${s.user}@${s.host}",
+                    subtitle = "${s.username}@${s.host}",
                     checked = s.id in selectedIds,
                     onCheckedChange = { toggle(s.id, it) }
                 )
@@ -1597,6 +1597,19 @@ fun TransferSyncScreen(servers: List<ServerConfig>, onBack: () -> Unit) {
         (detectedRemotes + saved.filter { it.serverId == selectedServer }.map { it.name }).distinct()
     }
 
+    fun detect() {
+        val s = sshServers.firstOrNull { it.id == selectedServer } ?: return
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { SshManager.exec(s, ServerOpsCommands.SYNC_DETECT, 25_000) }.getOrNull() }
+            val (rclone, rsync, remotes) = ServerOpsCommands.parseSyncDetect(r?.text.orEmpty())
+            hasRclone = rclone
+            hasRsync = rsync
+            detectedRemotes = remotes
+            if (remote.isBlank() || remote !in remotes) remote = remotes.firstOrNull().orEmpty()
+            if (r == null) result = tr("Could not connect to the server.", "اتصال به سرور برقرار نشد.")
+        }
+    }
+
     fun exec(cmd: String, title: String, reload: Boolean = false) {
         val s = sshServers.firstOrNull { it.id == selectedServer } ?: return
         if (busy) return
@@ -1610,19 +1623,6 @@ fun TransferSyncScreen(servers: List<ServerConfig>, onBack: () -> Unit) {
             }
             busy = false
             if (reload) detect()
-        }
-    }
-
-    fun detect() {
-        val s = sshServers.firstOrNull { it.id == selectedServer } ?: return
-        scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { SshManager.exec(s, ServerOpsCommands.SYNC_DETECT, 25_000) }.getOrNull() }
-            val (rclone, rsync, remotes) = ServerOpsCommands.parseSyncDetect(r?.text.orEmpty())
-            hasRclone = rclone
-            hasRsync = rsync
-            detectedRemotes = remotes
-            if (remote.isBlank() || remote !in remotes) remote = remotes.firstOrNull().orEmpty()
-            if (r == null) result = tr("Could not connect to the server.", "اتصال به سرور برقرار نشد.")
         }
     }
 
