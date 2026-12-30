@@ -354,7 +354,7 @@ object ServerOpsCommands {
             val o = el.obj() ?: return@mapNotNull null
             val files = o["files"] as? JsonArray
             val firstFile = files?.firstOrNull()?.obj()
-            val btName = ((o["bittorrent"] as? JsonObject)?.get("info") as? JsonObject)?.str("name")
+            val btName = ((o["bittorrent"] as? JsonObject)?.get("info") as? JsonObject).str("name")
             val name = btName.ifBlank { basename(firstFile.str("path")) }.ifBlank { o.str("gid") }
             val status = when (o.str("status").lowercase()) {
                 "active" -> "active"
