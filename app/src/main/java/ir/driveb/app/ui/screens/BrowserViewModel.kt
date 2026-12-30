@@ -824,6 +824,143 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // ---------- Server-side archive (SSH / SFTP) ----------
+
+    private fun extensionFor(format: String): String = when (format) {
+        "zip" -> "zip"
+        "tar" -> "tar"
+        else -> "tar.gz"
+    }
+
+    fun archiveRemoteSelected(format: String) {
+        val s = _state.value
+        val server = s.server ?: return
+        if (s.pane != BrowserPane.REMOTE) return
+        if (server.protocol != ir.driveb.app.model.ProtocolType.SFTP) {
+            _state.update {
+                it.copy(message = tr(
+                    "Server-side archives need an SFTP (SSH) server",
+                    "ساخت آرشیو روی سرور به اتصال SFTP (SSH) نیاز دارد"
+                ))
+            }
+            return
+        }
+        val items = selectedRemote()
+        if (items.isEmpty()) return
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
+        val outName = "archive-$stamp"
+        val cmd = ir.driveb.app.vps.ServerOpsCommands.archiveCreate(
+            dir = s.remotePath.ifBlank { "/" },
+            names = items.map { it.name },
+            outName = outName,
+            format = format,
+            useSudo = false
+        )
+        viewModelScope.launch {
+            _state.update { it.copy(busyText = tr("Compressing on server...", "در حال فشرده‌سازی روی سرور...")) }
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    ir.driveb.app.vps.SshManager.exec(server, cmd, 90_000)
+                }
+                remoteCache.clear()
+                val fileName = "$outName.${extensionFor(format)}"
+                val msg = if (res.ok) {
+                    tr("Archive created on server: $fileName", "آرشیو روی سرور ساخته شد: $fileName")
+                } else {
+                    res.text.take(300).ifBlank { tr("Creating the archive failed", "ساخت آرشیو ناموفق بود") }
+                }
+                _state.update { it.copy(busyText = null, selected = emptySet(), message = msg) }
+                loadRemoteInternal(showBusy = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(busyText = null, message = e.message ?: tr("Creating the archive failed", "ساخت آرشیو ناموفق بود"))
+                }
+            }
+        }
+    }
+
+    fun extractRemoteSelected() {
+        val s = _state.value
+        val server = s.server ?: return
+        if (s.pane != BrowserPane.REMOTE) return
+        if (server.protocol != ir.driveb.app.model.ProtocolType.SFTP) {
+            _state.update {
+                it.copy(message = tr(
+                    "Extracting on server needs an SFTP (SSH) server",
+                    "استخراج روی سرور به اتصال SFTP (SSH) نیاز دارد"
+                ))
+            }
+            return
+        }
+        val path = s.selected.firstOrNull() ?: return
+        val item = s.remoteFiles.firstOrNull { it.path == path } ?: return
+        if (item.isDirectory) return
+        val lower = item.name.lowercase()
+        val archive = listOf(".zip", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar")
+            .any { lower.endsWith(it) }
+        if (!archive) {
+            _state.update { it.copy(message = tr("This file is not an archive", "این فایل آرشیو نیست")) }
+            return
+        }
+        val cmd = ir.driveb.app.vps.ServerOpsCommands.archiveExtract(item.path, useSudo = false)
+        viewModelScope.launch {
+            _state.update { it.copy(busyText = tr("Extracting on server...", "در حال استخراج روی سرور...")) }
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    ir.driveb.app.vps.SshManager.exec(server, cmd, 90_000)
+                }
+                remoteCache.clear()
+                val msg = if (res.ok) {
+                    tr("Extracted on server", "روی سرور استخراج شد")
+                } else {
+                    res.text.take(300).ifBlank { tr("Extracting the archive failed", "استخراج آرشیو ناموفق بود") }
+                }
+                _state.update { it.copy(busyText = null, selected = emptySet(), message = msg) }
+                loadRemoteInternal(showBusy = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(busyText = null, message = e.message ?: tr("Extracting the archive failed", "استخراج آرشیو ناموفق بود"))
+                }
+            }
+        }
+    }
+
+    fun showArchiveList() {
+        val s = _state.value
+        val server = s.server ?: return
+        if (s.pane != BrowserPane.REMOTE) return
+        if (server.protocol != ir.driveb.app.model.ProtocolType.SFTP) {
+            _state.update {
+                it.copy(message = tr(
+                    "Listing archive contents needs an SFTP (SSH) server",
+                    "دیدن محتوای آرشیو به اتصال SFTP (SSH) نیاز دارد"
+                ))
+            }
+            return
+        }
+        val path = s.selected.firstOrNull() ?: return
+        val item = s.remoteFiles.firstOrNull { it.path == path } ?: return
+        if (item.isDirectory) return
+        val cmd = ir.driveb.app.vps.ServerOpsCommands.archiveList(item.path)
+        viewModelScope.launch {
+            _state.update { it.copy(busyText = tr("Reading archive...", "در حال خواندن آرشیو...")) }
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    ir.driveb.app.vps.SshManager.exec(server, cmd, 45_000)
+                }
+                _state.update { it.copy(busyText = null, message = res.text.take(500).ifBlank { tr("The archive is empty", "آرشیو خالی است") }) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(busyText = null, message = e.message ?: tr("Reading the archive failed", "خواندن آرشیو ناموفق بود")) }
+            }
+        }
+    }
+
     // ---------- Navigation ----------
 
     fun openRemoteDir(dir: RemoteFile) {

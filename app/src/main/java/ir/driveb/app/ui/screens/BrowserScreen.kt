@@ -669,6 +669,24 @@ fun BrowserScreen(
                     add(FileAction(Icons.Rounded.SwapHoriz, tr("Move", "انتقال")) { viewModel.moveRemoteToLocal() })
                     add(FileAction(Icons.Rounded.DriveFileMove, tr("Move to", "انتقال به")) { dialog = BrowserDialog.MOVE_TO })
                     add(FileAction(Icons.Rounded.Straighten, tr("Total size", "حجم کل")) { viewModel.calculateSelectedSize() })
+                    if (state.server?.protocol == ir.driveb.app.model.ProtocolType.SFTP) {
+                        ir.driveb.app.vps.ServerOpsCommands.ARCHIVE_FORMATS.forEach { (fmt, label) ->
+                            add(FileAction(Icons.Rounded.Archive, "→ $label") { viewModel.archiveRemoteSelected(fmt) })
+                        }
+                        if (state.selected.size == 1) {
+                            val selPath = state.selected.first().lowercase()
+                            val archive = listOf(".zip", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar")
+                                .any { selPath.endsWith(it) }
+                            if (archive) {
+                                add(FileAction(Icons.Rounded.FolderOpen, tr("Extract on server", "استخراج روی سرور")) {
+                                    viewModel.extractRemoteSelected()
+                                })
+                                add(FileAction(Icons.Rounded.Description, tr("List contents", "فهرست محتوا")) {
+                                    viewModel.showArchiveList()
+                                })
+                            }
+                        }
+                    }
                     if (state.selected.size == 1) {
                         val starPath = state.selected.first()
                         val starred = state.server?.let { ToolSettings.metaFor(contextApp, it.id, starPath)?.starred } == true

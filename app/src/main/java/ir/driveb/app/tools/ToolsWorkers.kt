@@ -12,6 +12,7 @@ import ir.driveb.app.App
 import ir.driveb.app.i18n.tr
 import ir.driveb.app.i18n.trNumber
 import ir.driveb.app.model.ProtocolType
+import ir.driveb.app.vps.ServerOpsCommands
 import ir.driveb.app.vps.SshManager
 import ir.driveb.app.vps.VpsCommands
 import ir.driveb.app.widget.WidgetProvider
@@ -32,6 +33,7 @@ object ToolsWorkers {
     private const val WORK_AUTO_UPLOAD = "driveb_auto_upload"
     private const val WORK_STATS = "driveb_stats_widgets"
     private const val WORK_WIDGET_REFRESH = "driveb_widget_refresh"
+    private const val WORK_SCHEDULED_DOWNLOADS = "driveb_scheduled_downloads"
 
     fun ensureScheduled(context: Context) {
         val app = context.applicationContext
@@ -48,6 +50,7 @@ object ToolsWorkers {
             enqueue(WORK_SCHEDULES, ScheduleWorker::class.java)
             enqueue(WORK_AUTO_UPLOAD, AutoUploadWorker::class.java)
             enqueue(WORK_STATS, StatsWorker::class.java)
+            enqueue(WORK_SCHEDULED_DOWNLOADS, ScheduledDownloadWorker::class.java)
         }
     }
 
@@ -402,6 +405,78 @@ class AutoUploadWorker(appContext: Context, params: WorkerParameters) : Coroutin
                 }
             }
             ToolSettings.saveAutoUploads(context, updated)
+        }
+        Result.success()
+    }
+}
+
+/** Starts scheduled server downloads (aria2 / qBittorrent / Transmission / yt-dlp) once a day. */
+class ScheduledDownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        runCatching {
+            val context = applicationContext
+            applyLanguage(context)
+            val app = context as? App ?: return@runCatching
+            val schedules = ToolSettings.scheduledDownloads(context)
+            if (schedules.isEmpty()) return@runCatching
+            val now = System.currentTimeMillis()
+            val managers = ToolSettings.downloadManagerSettings(context)
+            val updated = ArrayList<ScheduledDownload>(schedules.size)
+            for (s in schedules) {
+                if (!s.enabled) {
+                    updated.add(s)
+                    continue
+                }
+                val scheduledToday = todayStart(now) + s.hourOfDay * 3600_000L
+                if (now < scheduledToday || s.lastRunAt >= scheduledToday) {
+                    updated.add(s)
+                    continue
+                }
+                val server = runCatching { app.serverRepository.get(s.serverId) }.getOrNull()
+                if (server == null) {
+                    updated.add(s.copy(enabled = false, lastRunAt = now, lastResult = tr("Server removed", "سرور حذف شده")))
+                    continue
+                }
+                val cfg = managers.firstOrNull { it.serverId == s.serverId }
+                val dir = s.dir.ifBlank { cfg?.defaultDir.orEmpty().ifBlank { "/root/downloads" } }
+                val resultText = try {
+                    val (cmd, label) = when (s.manager) {
+                        "qbit" -> {
+                            val pass = if (cfg != null && cfg.qbitPassEnc.isNotBlank())
+                                ToolSettings.decryptSecret(cfg.qbitPassEnc) else ""
+                            ServerOpsCommands.qbitAdd(s.url, dir, cfg?.qbitPort ?: 8080, cfg?.qbitScheme ?: "http", cfg?.qbitUser ?: "admin", pass) to "qBittorrent"
+                        }
+                        "transmission" -> {
+                            val pass = if (cfg != null && cfg.transPassEnc.isNotBlank())
+                                ToolSettings.decryptSecret(cfg.transPassEnc) else ""
+                            ServerOpsCommands.transmissionAdd(s.url, dir, cfg?.transUser.orEmpty(), pass) to "Transmission"
+                        }
+                        "ytdlp" -> {
+                            val tag = s.id.filter { it.isLetterOrDigit() }.take(12).ifBlank { "job" }
+                            ServerOpsCommands.ytdlpBackground(s.url, dir, "best", true, tag) to "yt-dlp"
+                        }
+                        else -> {
+                            val secret = if (cfg != null && cfg.aria2SecretEnc.isNotBlank())
+                                ToolSettings.decryptSecret(cfg.aria2SecretEnc) else ""
+                            ServerOpsCommands.aria2Add(s.url, dir, secret, s.filename) to "aria2"
+                        }
+                    }
+                    val res = SshManager.exec(server, cmd, 40_000)
+                    val text = if (res.ok) tr("Started on $label", "روی $label شروع شد")
+                    else tr("Failed on $label", "روی $label ناموفق بود")
+                    Notifications.show(
+                        context,
+                        notificationId("sd|${s.id}"),
+                        tr("Scheduled download", "دانلود زمان‌بندی‌شده"),
+                        "${server.name.ifBlank { server.host }} — $text"
+                    )
+                    text
+                } catch (e: Exception) {
+                    e.message ?: tr("Download failed", "دانلود ناموفق بود")
+                }
+                updated.add(s.copy(lastRunAt = now, lastResult = resultText))
+            }
+            ToolSettings.saveScheduledDownloads(context, updated)
         }
         Result.success()
     }

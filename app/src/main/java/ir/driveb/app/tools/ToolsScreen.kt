@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Difference
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EnhancedEncryption
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Password
@@ -66,7 +67,7 @@ enum class ToolsPage {
     HUB, VPS_PICKER, MONITORS, ALERTS, BACKUP, SYNC, AUTO_UPLOAD, FXP,
     NET_TOOLS, SITE_REPORT, CLOUDFLARE, GLOBAL_SEARCH, DIFF, CRYPTO, QR, TOTP,
     PROFILES, LOCKED_SERVERS, ENCRYPTED_BACKUP, INTEGRATIONS,
-    CPANEL, CUSTOMERS, HEALTH
+    CPANEL, CUSTOMERS, HEALTH, SERVER_OPS
 }
 
 @Composable
@@ -119,6 +120,7 @@ fun ToolsScreen(
             ToolsPage.CPANEL -> CpanelScreen(onBack = { page = ToolsPage.HUB })
             ToolsPage.CUSTOMERS -> CustomersScreen(servers = servers, onBack = { page = ToolsPage.HUB })
             ToolsPage.HEALTH -> HealthDashboardScreen(servers = servers, onBack = { page = ToolsPage.HUB })
+            ToolsPage.SERVER_OPS -> ServerOpsScreen(servers = servers, onBack = { page = ToolsPage.HUB })
         }
         }
     }
@@ -303,6 +305,19 @@ private fun ToolsHub(onOpen: (ToolsPage) -> Unit) {
                     title = tr("Encrypted backup", "پشتیبان رمزگذاری‌شده"),
                     subtitle = tr("Export all servers as a password-protected file and restore it", "خروجی رمزگذاری‌شده از همه سرورها و بازیابی آن"),
                     onClick = { onOpen(ToolsPage.ENCRYPTED_BACKUP) }
+                )
+            }
+
+            HubSection(tr("Server operations", "عملیات سرور"))
+            HubCard {
+                HubRow(
+                    icon = Icons.Rounded.Download,
+                    title = tr("Downloads & hosting tools", "ابزارهای دانلود و هاستینگ"),
+                    subtitle = tr(
+                        "aria2, qBittorrent, Transmission, yt-dlp, Docker, one-click apps, SSL, traffic, disks, batch ops, snippets, rsync and rclone",
+                        "aria2، qBittorrent، Transmission، yt-dlp، داکر، نصب یک‌کلیکی، SSL، ترافیک، دیسک، عملیات گروهی، دستورها، rsync و rclone"
+                    ),
+                    onClick = { onOpen(ToolsPage.SERVER_OPS) }
                 )
             }
 

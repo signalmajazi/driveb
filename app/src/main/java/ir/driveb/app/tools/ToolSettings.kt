@@ -462,4 +462,100 @@ object ToolSettings {
         if (!dir.exists()) dir.mkdirs()
         return dir
     }
+
+    // ---------- Server Ops: snippets ----------
+
+    fun snippets(context: Context): List<CommandSnippet> = readList(context, "ops_snippets", CommandSnippet.serializer())
+    fun saveSnippets(context: Context, list: List<CommandSnippet>) = writeList(context, "ops_snippets", CommandSnippet.serializer(), list)
+
+    // ---------- Server Ops: scheduled downloads ----------
+
+    fun scheduledDownloads(context: Context): List<ScheduledDownload> =
+        readList(context, "ops_scheduled_downloads", ScheduledDownload.serializer())
+    fun saveScheduledDownloads(context: Context, list: List<ScheduledDownload>) =
+        writeList(context, "ops_scheduled_downloads", ScheduledDownload.serializer(), list)
+
+    // ---------- Server Ops: download manager settings ----------
+
+    fun downloadManagerSettings(context: Context): List<DownloadManagerSettings> =
+        readList(context, "ops_download_managers", DownloadManagerSettings.serializer())
+    fun saveDownloadManagerSettings(context: Context, list: List<DownloadManagerSettings>) =
+        writeList(context, "ops_download_managers", DownloadManagerSettings.serializer(), list)
+
+    // ---------- Server Ops: rclone remotes ----------
+
+    fun rcloneRemotes(context: Context): List<RcloneRemote> = readList(context, "ops_rclone_remotes", RcloneRemote.serializer())
+    fun saveRcloneRemotes(context: Context, list: List<RcloneRemote>) = writeList(context, "ops_rclone_remotes", RcloneRemote.serializer(), list)
+
+    // ---------- Server Ops: installed apps ----------
+
+    fun installedApps(context: Context): List<InstalledAppRecord> = readList(context, "ops_installed_apps", InstalledAppRecord.serializer())
+    fun saveInstalledApps(context: Context, list: List<InstalledAppRecord>) =
+        writeList(context, "ops_installed_apps", InstalledAppRecord.serializer(), list)
+
+    // ---------- Server Ops: batch targets ----------
+
+    fun batchServerIds(context: Context): List<Long> = readList(context, "ops_batch_servers", Long.serializer())
+    fun saveBatchServerIds(context: Context, list: List<Long>) = writeList(context, "ops_batch_servers", Long.serializer(), list)
 }
+
+@Serializable
+data class CommandSnippet(
+    val id: String,
+    val title: String,
+    val command: String,
+    /** 0 means the snippet can run on any server. */
+    val serverId: Long = 0L,
+    val createdAt: Long = 0L,
+    val lastRunAt: Long = 0L
+)
+
+@Serializable
+data class ScheduledDownload(
+    val id: String,
+    val serverId: Long,
+    val url: String,
+    val dir: String = "",
+    /** aria2, transmission or ytdlp */
+    val manager: String = "aria2",
+    val filename: String = "",
+    val hourOfDay: Int = 2,
+    val enabled: Boolean = true,
+    val lastRunAt: Long = 0L,
+    val lastResult: String = ""
+)
+
+@Serializable
+data class DownloadManagerSettings(
+    val serverId: Long,
+    /** aria2 RPC secret token (encrypted). */
+    val aria2SecretEnc: String = "",
+    val qbitPort: Int = 8080,
+    val qbitScheme: String = "http",
+    val qbitUser: String = "admin",
+    val qbitPassEnc: String = "",
+    val transUser: String = "",
+    val transPassEnc: String = "",
+    val defaultDir: String = "/root/downloads"
+)
+
+@Serializable
+data class RcloneRemote(
+    val id: String,
+    val serverId: Long,
+    val name: String,
+    /** s3, b2 or drive */
+    val provider: String,
+    val endpoint: String = "",
+    val region: String = "",
+    val createdAt: Long = 0L
+)
+
+@Serializable
+data class InstalledAppRecord(
+    val id: String,
+    val serverId: Long,
+    val slug: String,
+    val domain: String,
+    val installedAt: Long = 0L
+)
